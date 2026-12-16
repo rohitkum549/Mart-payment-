@@ -1,0 +1,48 @@
+import { chromium } from '@playwright/test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { QRCodeSVG } from 'qrcode.react';
+import { stores } from '../server/seed.js';
+import { executablePath } from './browser.js';
+
+const browser = await chromium.launch({ executablePath });
+try {
+  const page = await browser.newPage();
+  await page.setContent(`<!DOCTYPE html>
+  <title>SwiftCart demo codes</title>
+  <style>
+  @page { size: A4; margin: 13mm }
+  body{font: 14px sans-serif; color:#16392a;margin:0}
+  h1{font-size:32px;margin:5px 0 8px}
+  p{line-height:1.5;margin:6px 0 22px}
+  section{display:grid;grid-template-columns:repeat(2,1fr);margin-bottom:22px}
+  article{border:1px dashed #b3c6b8;padding:18px;text-align:center;break-inside:avoid}
+  article b{display:block;margin-bottom:8px}
+  main{display:grid;grid-template-columns:repeat(3,1fr)}
+  main article{padding:14px 6px}
+  main svg{width:190px;height:112px;display:block;margin:auto}
+  </style>
+  <h1>SwiftCart · Demo codes</h1>
+  <p>Choose the store menu and scan an entrance QR. Then tap Scan item for each pack below.
+  Compare the two stores using the same pack. The demo skips GPS and moves no money.</p>
+  <section>${stores.map((s) => `<article><b>${s.name}</b>${renderToStaticMarkup(createElement(QRCodeSVG, { value: s.code, marginSize: 4, size: 124 }))}<div>${s.code}</div></article>`).join('')}</section>
+  <main>${stores[0].products.map((p) => `<article><b>${p.name}</b>${p.pack}<br><svg data-value="${p.barcode}"></svg></article>`).join('')}</main>
+  <p>After simulated payment, show the bill QR to a second device signed in through the staff portal as the same store’s exit operator. Confirm the goods once, then try scanning the same bill again.</p>`);
+  await page.addScriptTag({ path: 'node_modules/jsbarcode/dist/JsBarcode.all.min.js' });
+  await page.evaluate(() =>
+    document
+      .querySelectorAll('main svg')
+      .forEach((svg) =>
+        window.JsBarcode(svg, svg.dataset.value, {
+          format: 'EAN13',
+          width: 3,
+          height: 133,
+          fontSize: 28,
+          margin: 20,
+        }),
+      ),
+  );
+  await page.pdf({ path: 'docs/demo-codes.pdf', preferCSSPageSize: true });
+} finally {
+  await browser.close();
+}

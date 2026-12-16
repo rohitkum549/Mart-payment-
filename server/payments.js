@@ -1,0 +1,123 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+function validOrderId(value) {
+  return typeof value === 'string' && /^order_[A-Za-z0-9_-]+$/.test(value);
+}
+
+function validTotal(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+// Apply the same acceptance rules to provider API reads and signed webhooks.
+// The caller must also match providerOrderId and total against the frozen order.
+function capture(payment) {
+  if (
+    payment?.entity !== 'payment' ||
+    typeof payment.id !== 'string' ||
+    !/^pay_[A-Za-z0-9_-]+$/.test(payment.id) ||
+    !validOrderId(payment.order_id) ||
+    !validTotal(payment.amount) ||
+    payment.method !== 'upi' ||
+    payment.currency !== 'INR' ||
+    payment.status !== 'captured' ||
+    payment.captured !== true ||
+    (payment.amount_refunded ?? 0) !== 0 ||
+    payment.refund_status != null
+  )
+    return null;
+
+  return { providerOrderId: payment.order_id, total: payment.amount, paymentId: payment.id };
+}
+
+export function createPayments({
+  keyId = process.env.RAZORPAY_KEY_ID,
+  keySecret = process.env.RAZORPAY_KEY_SECRET,
+  webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (
+    !/^rzp_(test|live)_[A-Za-z0-9_-]+$/.test(keyId) ||
+    !keySecret?.trim() ||
+    !webhookSecret?.trim()
+  ) {
+    throw new Error('Configure RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.');
+  }
+  const authorization = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');
+
+  async function request(path, payload) {
+    try {
+      const response = await fetchImpl('https://api.razorpay.com/v1' + path, {
+        method: payload ? 'POST' : 'GET',
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10_000),
+        redirect: 'error',
+      });
+      if (!response.ok) throw new Error();
+      return await response.json();
+    } catch {
+      // Do not forward upstream bodies, payment details or credentials to users.
+      throw new Error('Payment provider unavailable. Check the order status and retry.');
+    }
+  }
+
+  return {
+    keyId,
+    async createOrder({ id, total }) {
+      if (!validTotal(total) || typeof id !== 'string' || !id || id.length > 40) {
+        throw new Error('Invalid payment order.');
+      }
+      const order = await request('/orders', {
+        amount: total,
+        currency: 'INR',
+        receipt: id,
+        partial_payment: false,
+      });
+      if (
+        order?.entity !== 'order' ||
+        !validOrderId(order.id) ||
+        order.status !== 'created' ||
+        order.receipt !== id ||
+        order.currency !== 'INR' ||
+        order.amount !== total
+      ) {
+        throw new Error('Unexpected payment order response.');
+      }
+      return order.id;
+    },
+
+    async findCapture(providerOrderId, total) {
+      if (!validOrderId(providerOrderId) || !validTotal(total)) {
+        throw new Error('Invalid payment lookup.');
+      }
+      const result = await request('/orders/' + providerOrderId + '/payments');
+      if (result?.entity !== 'collection' || !Array.isArray(result.items)) {
+        throw new Error('Unexpected payment status response.');
+      }
+      for (const payment of result.items) {
+        const match = capture(payment);
+        if (match?.providerOrderId === providerOrderId && match.total === total) {
+          return match.paymentId;
+        }
+      }
+      return null;
+    },
+
+    verifyWebhook(rawBody, signature) {
+      if (
+        !Buffer.isBuffer(rawBody) ||
+        typeof signature !== 'string' ||
+        !/^[a-fA-F0-9]{64}$/.test(signature) ||
+        !timingSafeEqual(
+          createHmac('sha256', webhookSecret).update(rawBody).digest(),
+          Buffer.from(signature, 'hex'),
+        )
+      ) {
+        throw new Error('Invalid webhook signature.');
+      }
+      const event = JSON.parse(rawBody.toString('utf8'));
+      if (event?.event !== 'payment.captured') return null;
+      return capture(event.payload?.payment?.entity);
+    },
+  };
+}

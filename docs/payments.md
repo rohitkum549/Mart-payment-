@@ -1,0 +1,38 @@
+# Payments and recovery
+
+## Choose the deployment
+
+| Mode | Setup | What an exit operator should know |
+| --- | --- | --- |
+| Demo | Default local app. No provider access needed. | The simulation issues a practice bill. No funds move. |
+| Merchant test | Set `SWIFTCART_MODE=razorpay` with `rzp_test_` keys and a test webhook. | Exercise checkout and recovery in a separate test store. Test captures have no monetary value. |
+| Merchant live | After approval, configure a separate environment with `SWIFTCART_MODE=razorpay`, live keys and a live webhook. | Accept goods only against a bill checked by the live store terminal. |
+
+Each deployment uses one Razorpay merchant account for all its branches. For independent retailers use separate deployments, credentials and databases. A shared marketplace would need verified merchant onboarding, routing and reconciliation per retailer. Separate test and live hostnames, infrastructure, staff logins and signage. Never change merchant ownership of a running database.
+
+## Merchant test setup
+
+1. Enable UPI on the merchant account and configure automatic capture. Verify the currently supported Android intent and QR options with Razorpay. Avoid building an app-side PIN entry form or relying on a manually typed transaction reference.
+2. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in server environment settings. Use a distinct, high-entropy webhook signing secret. Only the key ID is public. Keep secrets out of browser variables, localStorage, Git and logs. Provider mode requires all three.
+3. Serve over HTTPS. The browser loads the official Checkout script from `https://checkout.razorpay.com/v1/checkout.js`. The server needs HTTPS to `api.razorpay.com`. Allow the current provider's checkout resources, frames and UPI app transitions on test devices. Configure a publicly reachable HTTPS webhook in the matching Razorpay dashboard mode for `payment.captured` at `/api/webhooks/razorpay`. Preserve the original request body and `X-Razorpay-Signature` header.
+4. Provision a store, products and staff for this mode using [the server guide](server.md). Use the same configuration when starting the server. Run [the pilot gates](qa.md) including provider test payments, callback loss, network interruptions and repeated webhook delivery before any live deployment.
+
+## Payment lifecycle
+
+1. The shopper submits product barcodes, quantities, expected prices, location and a request ID. The service validates the branch and price list, calculates the total in paise and prepares a pending order. Reuse the request ID for retries of this basket.
+2. The server creates an INR provider order using the local order ID as the receipt and disables partial payments. It checks the returned amount, currency, receipt and status before persisting the pending order. Only the resulting provider order ID and public key are needed to launch hosted checkout.
+3. A checkout callback tells the browser to refresh. The server independently verifies a capture via the provider's order-payments endpoint or a signed webhook. Webhook verification compares HMAC-SHA256 over the exact bytes in constant time. Both paths require a captured UPI payment, INR, the expected order and full amount, and no indicated refund. The browser cannot declare a payment successful.
+4. Only a confirmed payment can unlock the bill's exit code. The exit operator checks the goods against the database-backed bill and confirms once. An accepted payment means capture has been reported. The merchant separately tracks settlement and disputes.
+
+## Exceptions to rehearse
+
+- **Uncertain result or interrupted checkout.** Recover the existing order and refresh its status. Avoid submitting a second payment. If status remains pending, a manager should reconcile the order and payment IDs against the matching merchant dashboard.
+- **Provider outage, invalid signature or stale credentials.** Keep the basket with staff until resolved. Check provider status and webhook delivery reports. Rotating the webhook secret can invalidate delayed events signed with the prior secret. Reconcile affected orders against the provider API.
+- **Wrong amount, other method, partial refund or dispute.** Escalate for merchant review. The integration checks capture evidence at issuance. It does not ingest later refund or dispute changes, reverse an issued bill, automatically refund, or reconcile bank settlements. Establish a manual hold and refund process before a pilot.
+- **Accounting.** The printable bill documents the basket. Have the merchant validate GST invoice requirements, records retention and POS stock adjustments before using it for business reporting.
+
+## Evidence and references
+
+Run `node --test tests/payments.test.js` for offline checks of the outgoing requests, response matching, signature verification and failure paths. These use a fake provider transport. They cannot validate a particular merchant account, Android handoff or actual bank settlement.
+
+The integration follows Razorpay's [order request and response examples](https://github.com/razorpay/razorpay-node/blob/master/documents/order.md), [payment lookup path](https://github.com/razorpay/razorpay-node/blob/master/lib/resources/orders.js) and [webhook signature helper](https://github.com/razorpay/razorpay-node/blob/master/lib/utils/razorpay-utils.js). Check current [Checkout setup](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) and [webhook validation](https://razorpay.com/docs/webhooks/validate-test/) when configuring a merchant.

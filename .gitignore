@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.npm-cache/
+.data/
+test-results/
+playwright-report/
+scratch/
+
+dist-shop/
+dist-staff/

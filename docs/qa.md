@@ -1,0 +1,29 @@
+# Release checks
+
+Run `node --test tests/api.test.js` from the repository root after installing dependencies. This exercises HTTP routes against disposable SQLite databases, including non-demo paths with a fake Razorpay transport. It makes no bank requests. Run the broader checks listed in the README before handoff.
+
+## Two-device demo
+
+Use a fresh demo database, an Android phone in Chrome, and a second device for staff. Use separate browser profiles. Serve over HTTPS when accessing from a phone. The demo skips the physical location requirement. Its receipts cannot prove a real purchase.
+
+| Exercise | Expected result |
+| --- | --- |
+| Sign in as `admin` (demo password `swiftcart`). Display the entrance QR. On the phone change store by QR or enter `FRESH`. | The shopper sees the same branch and current active products. No admin controls appear in the shopper session. |
+| As admin add a test pack with EAN-13 `0001234567895` at ₹12.50. Refresh the shopper catalogue and scan its printed barcode twice. Reduce the quantity once. Try an unknown barcode and deny camera access, then type the original code. | Each intentional scan adds one. The total goes from ₹25 to ₹12.50 and back to ₹25. A failed read adds nothing. Leading zeroes are preserved. |
+| Abandon a store change. Then switch to `DAILY` and compare `2000000000015` (Robusta Banana). | Cancelling preserves the basket. Completing a switch separates the baskets and shows ₹54 in Daily Mart instead of ₹48 in FreshMart. |
+| Return to `FRESH`, add the pack, then change its price on the staff device. Attempt checkout from the old basket. | Stale prices are rejected. Review the refreshed price before retrying. |
+| Complete simulated payment. Reload and reopen the bill. Print it. | Store, payment reference, timestamp, quantities, total and QR are legible. The bill is labelled as simulated. No other guest can read it. |
+| Sign out of admin and sign in as `exit2` for `DAILY`. Scan the bill, then retry with `exit` for `FRESH`. | Only the correct branch can view the bill. Inspection alone leaves it available. Compare every pack and quantity before confirming. |
+| Confirm once, then scan the same code again. Refresh the shopper bill. | Only the first confirmation succeeds. Both sides show that the bill has already been used. |
+
+## Pilot gates
+
+Use an isolated merchant test environment with demo disabled. Record device, browser, build, branch, timing and outcome for each run. Redact payment references, location, cookies, tokens and QR images from shared logs.
+
+- **Location.** Test inside and outside the configured radius, with permissions denied and with poor indoor accuracy. Walk out after entering, then try checkout. Wait past visit expiry and retry. Require re-entry or a cashier when access cannot be verified.
+- **Camera and layout.** Test printed QR and EAN-13 in bright and dim light. Stop scanning mid-read, background and resume, and check that the camera indicator turns off. Try keyboard-only navigation, screen reader, mobile landscape and enlarged text. Totals and controls should stay visible.
+- **Payment recovery.** Test a cancelled checkout, interrupted browser return, lost network, failed payment, delayed capture, repeated webhook and repeated order submission. An unconfirmed order must never produce an exit code. A successful capture must produce one bill with the original amount. Reconcile against the provider dashboard before enabling funds.
+- **Exit and exceptions.** Try the same code on two terminals at once. Only one can release the goods. For a mismatch, unavailable network, missing bill or unresolved payment, stop and escalate to the manager. Do not accept screenshots or ask the customer to pay again before reconciliation.
+- **Operations.** Confirm every catalogue price against the POS, train operators on exceptions, and agree on refunds, required tax-invoice fields, retention and access controls with the merchant. Record pilot metrics from [the delivery plan](plan.md).
+
+These are acceptance checks to run before release. Automated results alone cannot establish indoor GPS accuracy, physical scan reliability, payment settlement or compliance.
