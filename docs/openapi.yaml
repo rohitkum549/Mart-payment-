@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: SwiftCart
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Same-origin JSON. Money is INR paise, tax inclusive. Times are UTC ISO 8601.
-    Start with GET /session to establish a guest cookie. Staff has a separate cookie.
+    Start with GET /session. Register or sign in through /shopper before entering a merchant store. Staff has a separate cookie.
     Non-2xx JSON contains a human-readable error. 400 invalid input, 401 missing login,
     403 permission or radius, 404 unknown resource, 409 conflict, 429 throttling, 502 upstream.
 servers: [{url: /api}]
@@ -22,10 +22,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [demo, requireLocation, orders, staff]
+                required: [demo, requireLocation, shopper, stores, orders, staff]
                 properties:
                   demo: {type: boolean}
                   requireLocation: {type: boolean, description: Always true in merchant mode}
+                  shopper: {type: string, nullable: true, description: Signed-in shopper username}
+                  stores:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, name, address]
+                      properties:
+                        code: {type: string}
+                        name: {type: string}
+                        address: {type: string}
                   orders: {type: array, items: {$ref: '#/components/schemas/Order'}}
                   staff:
                     type: object
@@ -35,6 +45,53 @@ paths:
                       username: {type: string}
                       role: {type: string, enum: [admin, exit]}
                       store: {$ref: '#/components/schemas/Store'}
+        default: {$ref: '#/components/responses/Error'}
+  /shopper:
+    post:
+      operationId: authenticateShopper
+      summary: Register or sign in and start a fresh shopper session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, username, password]
+              properties:
+                action: {type: string, enum: [register, login]}
+                username: {type: string, pattern: '^[A-Za-z0-9._-]{3,40}$'}
+                password: {type: string, format: password, minLength: 10, maxLength: 128}
+      responses:
+        '200': {description: Session rotated. Refresh the session snapshot.}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: signOutShopper
+      summary: Revoke the current shopper session and visit
+      responses:
+        '200': {description: Signed out}
+        default: {$ref: '#/components/responses/Error'}
+  /settlements:
+    get:
+      operationId: settlements
+      security: [{staff: []}]
+      summary: List the latest 50 captured orders and transfer states for this admin's branch
+      responses:
+        '200':
+          description: Most recently paid orders first, amounts in paise
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, paidAt, total, status]
+                  properties:
+                    id: {type: string}
+                    paidAt: {type: string, format: date-time}
+                    total: {type: integer}
+                    status: {type: string, enum: [simulated, pending, processed, held, settled, review, reversed, failed, legacy]}
+                    checkedAt: {type: string, format: date-time, nullable: true}
+                    transferId: {type: string, nullable: true}
         default: {$ref: '#/components/responses/Error'}
   /store:
     post:
@@ -95,7 +152,8 @@ paths:
                     properties:
                       barcode: {type: string}
                       quantity: {type: integer, minimum: 1, maximum: 99}
-                      price: {type: integer, description: Expected unit price in paise}
+                      price: {type: integer, description: Expected unit price after any offer in paise}
+                      offerCode: {type: string, description: Optional branch offer for this pack}
       responses:
         '200': {$ref: '#/components/responses/Order'}
         default: {$ref: '#/components/responses/Error'}
@@ -239,6 +297,14 @@ components:
         pack: {type: string, maxLength: 40}
         category: {type: string, maxLength: 40}
         price: {type: integer, minimum: 1, maximum: 10000000}
+        offer:
+          type: object
+          nullable: true
+          required: [code, price, expiresAt]
+          properties:
+            code: {type: string, pattern: '^[A-Z0-9_-]{1,32}$'}
+            price: {type: integer, minimum: 1, description: Discounted unit price below regular price}
+            expiresAt: {type: string, format: date-time}
         active: {type: boolean}
         image: {type: integer, minimum: 0, maximum: 8, nullable: true}
     Store:
@@ -277,3 +343,5 @@ components:
                 required: [quantity]
                 properties:
                   quantity: {type: integer}
+                  offerCode: {type: string}
+                  regularPrice: {type: integer}
