@@ -1,0 +1,279 @@
+openapi: 3.0.3
+info:
+  title: SwiftCart
+  version: 1.0.0
+  description: |
+    Same-origin JSON. Money is INR paise, tax inclusive. Times are UTC ISO 8601.
+    Start with GET /session to establish a guest cookie. Staff has a separate cookie.
+    Non-2xx JSON contains a human-readable error. 400 invalid input, 401 missing login,
+    403 permission or radius, 404 unknown resource, 409 conflict, 429 throttling, 502 upstream.
+servers: [{url: /api}]
+security: [{guest: []}]
+paths:
+  /session:
+    get:
+      operationId: session
+      summary: Start or resume this browser, list bills and staff context
+      security: []
+      responses:
+        '200':
+          description: Session snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demo, requireLocation, orders, staff]
+                properties:
+                  demo: {type: boolean}
+                  requireLocation: {type: boolean, description: Always true in merchant mode}
+                  orders: {type: array, items: {$ref: '#/components/schemas/Order'}}
+                  staff:
+                    type: object
+                    nullable: true
+                    required: [role, username, store]
+                    properties:
+                      username: {type: string}
+                      role: {type: string, enum: [admin, exit]}
+                      store: {$ref: '#/components/schemas/Store'}
+        default: {$ref: '#/components/responses/Error'}
+  /store:
+    post:
+      operationId: enterStore
+      summary: Verify branch QR and position, issue a short-lived visit with current shelf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, example: FRESH}
+                position: {$ref: '#/components/schemas/Position'}
+      responses:
+        '200':
+          description: Active branch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [store, boundary, expiresAt]
+                properties:
+                  store: {$ref: '#/components/schemas/Store'}
+                  boundary:
+                    type: object
+                    required: [latitude, longitude, radius]
+                    properties:
+                      latitude: {type: number}
+                      longitude: {type: number}
+                      radius: {type: integer, description: Metres}
+                  expiresAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+  /orders:
+    post:
+      operationId: checkout
+      summary: Validate location and basket, freeze prices and request a payment order
+      description: Reuse requestId for the same attempt. A price mismatch or disabled item returns 409. Never trust the client total.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, code, items]
+              properties:
+                requestId: {type: string, format: uuid}
+                code: {type: string}
+                position: {$ref: '#/components/schemas/Position'}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [barcode, quantity, price]
+                    properties:
+                      barcode: {type: string}
+                      quantity: {type: integer, minimum: 1, maximum: 99}
+                      price: {type: integer, description: Expected unit price in paise}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /orders/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: readOrder
+      summary: Refresh payment or exit status and obtain an owned bill
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /orders/{id}/simulate:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: simulate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                position: {$ref: '#/components/schemas/Position'}
+      summary: Simulate capture for this guest's demo order, disabled outside demo
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /webhooks/razorpay:
+    post:
+      operationId: paymentEvent
+      security: []
+      summary: Verify raw HMAC and match captured payment to merchant order, INR and amount
+      parameters:
+        - {in: header, name: X-Razorpay-Signature, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event, payload]
+              properties:
+                event: {type: string, example: payment.captured}
+                payload: {type: object, description: Razorpay webhook payload with payment.entity}
+      responses:
+        '200': {description: Acknowledged or duplicate}
+        default: {$ref: '#/components/responses/Error'}
+  /staff:
+    post:
+      operationId: login
+      security: []
+      summary: Authenticate a pre-provisioned branch staff member, then refresh session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200': {description: Staff cookie issued}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: logout
+      summary: End staff session
+      security: [{staff: []}]
+      responses:
+        '200': {description: Logged out}
+        default: {$ref: '#/components/responses/Error'}
+  /products/{barcode}:
+    put:
+      operationId: setProduct
+      summary: Admin adds, edits or deactivates a pack in their own branch
+      security: [{staff: []}]
+      parameters:
+        - {in: path, name: barcode, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Product'}
+      responses:
+        '200': {description: Saved. Refresh session for updated shelf}
+        default: {$ref: '#/components/responses/Error'}
+  /exit:
+    post:
+      operationId: checkExit
+      summary: Exit staff inspects a paid bill, then sends confirm=true after checking goods
+      description: Wrong branch or invalid token is rejected. Used tokens return 409.
+      security: [{staff: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, confirm]
+              properties:
+                token: {type: string}
+                confirm: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    guest: {type: apiKey, in: cookie, name: guest}
+    staff: {type: apiKey, in: cookie, name: staff}
+  parameters:
+    Id: {in: path, name: id, required: true, schema: {type: string}}
+  responses:
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties: {error: {type: string}}
+    Order:
+      description: Order snapshot
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Order'}
+  schemas:
+    Position:
+      type: object
+      description: Required on entry and checkout when requireLocation is true
+      required: [latitude, longitude, accuracy]
+      properties:
+        latitude: {type: number, minimum: -90, maximum: 90}
+        longitude: {type: number, minimum: -180, maximum: 180}
+        accuracy: {type: number, description: Metres}
+    Product:
+      type: object
+      required: [barcode, name, pack, price, category, active]
+      properties:
+        barcode: {type: string, pattern: '^[0-9]{4,18}$'}
+        name: {type: string, maxLength: 80}
+        pack: {type: string, maxLength: 40}
+        category: {type: string, maxLength: 40}
+        price: {type: integer, minimum: 1, maximum: 10000000}
+        active: {type: boolean}
+        image: {type: integer, minimum: 0, maximum: 8, nullable: true}
+    Store:
+      type: object
+      required: [code, name, address, products]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        address: {type: string}
+        products: {type: array, items: {$ref: '#/components/schemas/Product'}}
+    Order:
+      type: object
+      required: [id, requestId, code, storeName, address, createdAt, status, total, items, demo]
+      properties:
+        id: {type: string}
+        requestId: {type: string, format: uuid}
+        code: {type: string}
+        storeName: {type: string}
+        address: {type: string}
+        createdAt: {type: string, format: date-time}
+        status: {type: string, enum: [pending, paid, exited]}
+        total: {type: integer}
+        demo: {type: boolean}
+        providerOrderId: {type: string, nullable: true}
+        keyId: {type: string, nullable: true, description: Public Razorpay checkout key}
+        paymentId: {type: string, nullable: true}
+        token: {type: string, nullable: true, description: Opaque exit QR value issued after capture}
+        paidAt: {type: string, format: date-time, nullable: true}
+        exitedAt: {type: string, format: date-time, nullable: true}
+        items:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/Product'}
+              - type: object
+                required: [quantity]
+                properties:
+                  quantity: {type: integer}
