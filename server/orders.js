@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { destination, report } from './settlements.js';
 import { guest, staff } from './auth.js';
 import { getStore, transaction } from './db.js';
 import { checkRadius, checkout, RequestError, requireThat, text } from './validation.js';
@@ -19,12 +20,25 @@ function freezeBasket(db, code, lines) {
   const items = lines.map((line) => {
     const row = lookup.get(code, line.barcode);
     const item = row && JSON.parse(row.data);
+    const offer = line.offerCode ? item?.offer : null;
+    if (line.offerCode) {
+      requireThat(
+        offer && offer.code === line.offerCode && Date.parse(offer.expiresAt) > Date.now(),
+        409,
+        'Offer expired or changed. Review your cart before paying.',
+      );
+    }
     requireThat(
-      item?.active && item.price === line.price,
+      item?.active && (offer?.price ?? item.price) === line.price,
       409,
       'Prices or availability changed. Refresh the store and review your cart.',
     );
-    return { ...item, quantity: line.quantity };
+    const { offer: unused, ...pack } = item;
+    return {
+      ...pack,
+      quantity: line.quantity,
+      ...(offer ? { offerCode: offer.code, regularPrice: item.price, price: offer.price } : {}),
+    };
   });
   const total = items.reduce((sum, item) => sum + item.quantity * item.price, 0);
   return { items, total };
@@ -81,12 +95,15 @@ export function paymentEvent({ demo, db, payments }) {
   };
 }
 
-export function registerOrders(app, { demo, db, payments, requireLocation }) {
+export function registerOrders(app, { demo, db, payments, requireLocation, routeAccounts }) {
+  app.get('/api/settlements', (req, res) => res.json(report(db, staff(req, 'admin').code)));
+
   // This service runs one Node process. Coalesce simultaneous retries during
   // the network call, then rely on the durable unique key for later retries.
   const inFlight = new Map();
   app.post('/api/orders', async (req, res) => {
-    const { id: guestId, code: visit, visitExpires } = guest(req);
+    const { owner: guestId, code: visit, visitExpires, shopper } = guest(req);
+    requireThat(demo || shopper, 401, 'Sign in before checkout.');
     const { requestId, code, items } = checkout(req.body);
     requireThat(
       visit === code && visitExpires > Date.now(),
@@ -113,11 +130,12 @@ export function registerOrders(app, { demo, db, payments, requireLocation }) {
     }
 
     const frozen = transaction(db, () => freezeBasket(db, code, items));
+    const account = demo ? 'demo:' + code : destination(routeAccounts, code);
     const id = randomUUID();
     const result = (async () => {
       const providerOrderId = demo
         ? null
-        : await providerRequest(() => payments.createOrder({ id, total: frozen.total }));
+        : await providerRequest(() => payments.createOrder({ id, total: frozen.total, account }));
       if (!demo) {
         requireThat(
           typeof providerOrderId === 'string' && /^order_[A-Za-z0-9_-]+$/.test(providerOrderId),
@@ -125,25 +143,32 @@ export function registerOrders(app, { demo, db, payments, requireLocation }) {
           'Payment provider did not issue an order ID.',
         );
       }
-      db.prepare(
-        `INSERT INTO orders
+      return transaction(db, () => {
+        db.prepare(
+          `INSERT INTO orders
         (id, guest, requestId, basket, code, storeName, address, createdAt, items, total, providerOrderId, keyId)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        guestId,
-        requestId,
-        basket,
-        code,
-        store.name,
-        store.address,
-        new Date().toISOString(),
-        JSON.stringify(frozen.items),
-        frozen.total,
-        providerOrderId,
-        demo ? null : payments.keyId,
-      );
-      return ownedOrder(db, id, guestId);
+        ).run(
+          id,
+          guestId,
+          requestId,
+          basket,
+          code,
+          store.name,
+          store.address,
+          new Date().toISOString(),
+          JSON.stringify(frozen.items),
+          frozen.total,
+          providerOrderId,
+          demo ? null : payments.keyId,
+        );
+        db.prepare('INSERT INTO order_routes (orderId,account,status) VALUES (?,?,?)').run(
+          id,
+          account,
+          demo ? 'simulated' : 'pending',
+        );
+        return ownedOrder(db, id, guestId);
+      });
     })();
     inFlight.set(key, { result, basket });
     try {
@@ -154,7 +179,7 @@ export function registerOrders(app, { demo, db, payments, requireLocation }) {
   });
 
   app.get('/api/orders/:id', async (req, res) => {
-    const guestId = guest(req).id;
+    const guestId = guest(req).owner;
     const row = ownedOrder(db, req.params.id, guestId);
     if (row.status === 'pending' && !demo) {
       const paymentId = await providerRequest(() =>
@@ -167,7 +192,10 @@ export function registerOrders(app, { demo, db, payments, requireLocation }) {
 
   app.post('/api/orders/:id/simulate', (req, res) => {
     requireThat(demo, 404, 'Simulation is disabled.');
-    const order = ownedOrder(db, req.params.id, guest(req).id);
+    const order = ownedOrder(db, req.params.id, guest(req).owner);
+    if (order.status === 'pending') {
+      freezeBasket(db, order.code, JSON.parse(order.basket).items);
+    }
     if (requireLocation && order.status === 'pending') {
       const current = guest(req);
       requireThat(

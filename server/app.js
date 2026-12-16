@@ -11,6 +11,7 @@ export function createApp({
   payments,
   secureCookies = !demo,
   demoGps = false,
+  routeAccounts = {},
 } = {}) {
   if (!demo && !payments?.keyId) throw new Error('Merchant mode requires a payment provider.');
   const requireLocation = !demo || demoGps;
@@ -66,6 +67,7 @@ export function createApp({
 
   app.post('/api/store', (req, res) => {
     const session = guest(req);
+    requireThat(demo || session.shopper, 401, 'Sign in to choose your mart.');
     const store = getStore(db, storeCode(req.body.code));
     checkRadius(store, req.body.position, requireLocation);
     const expires = Date.now() + 2 * 60 * 60 * 1000;
@@ -89,7 +91,7 @@ export function createApp({
     res.json({ ok: true });
   });
 
-  registerOrders(app, { demo, db, payments, requireLocation });
+  registerOrders(app, { demo, db, payments, requireLocation, routeAccounts });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
   app.use('/api', (err, _req, res, _next) => {

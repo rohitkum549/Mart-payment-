@@ -17,7 +17,20 @@ function products(priceIndex) {
     const digits = '20000000000' + (image + 1);
     const sum = [...digits].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0);
     const barcode = digits + ((10 - (sum % 10)) % 10);
-    return { barcode, name, pack, category, image, price: row[priceIndex] * 100, active: true };
+    const offer =
+      image === 0 && priceIndex === 3
+        ? { code: 'SAVE8', price: 4000, expiresAt: '2099-12-31T23:59:59.000Z' }
+        : null;
+    return {
+      barcode,
+      name,
+      pack,
+      category,
+      image,
+      offer,
+      price: row[priceIndex] * 100,
+      active: true,
+    };
   });
 }
 

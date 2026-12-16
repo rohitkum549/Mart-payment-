@@ -63,8 +63,15 @@ export function createPayments({
 
   return {
     keyId,
-    async createOrder({ id, total }) {
-      if (!validTotal(total) || typeof id !== 'string' || !id || id.length > 40) {
+    async createOrder({ id, total, account }) {
+      if (
+        typeof account !== 'string' ||
+        !/^acc_[A-Za-z0-9]{1,64}$/.test(account) ||
+        !validTotal(total) ||
+        typeof id !== 'string' ||
+        !id ||
+        id.length > 40
+      ) {
         throw new Error('Invalid payment order.');
       }
       const order = await request('/orders', {
@@ -72,6 +79,7 @@ export function createPayments({
         currency: 'INR',
         receipt: id,
         partial_payment: false,
+        transfers: [{ account, amount: total, currency: 'INR' }],
       });
       if (
         order?.entity !== 'order' ||
@@ -84,6 +92,18 @@ export function createPayments({
         throw new Error('Unexpected payment order response.');
       }
       return order.id;
+    },
+
+    async transfers(paymentId) {
+      if (!/^pay_[A-Za-z0-9_-]+$/.test(paymentId)) throw new Error('Invalid payment.');
+      const result = await request('/payments/' + paymentId + '/transfers');
+      if (
+        result?.entity !== 'collection' ||
+        !Array.isArray(result.items) ||
+        result.count !== result.items.length
+      )
+        throw new Error('Unexpected transfers response.');
+      return result.items;
     },
 
     async findCapture(providerOrderId, total) {

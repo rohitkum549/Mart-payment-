@@ -15,6 +15,7 @@ const app = createApp({
   demo,
   demoGps: process.env.SWIFTCART_DEMO_GPS === '1',
   payments,
+  routeAccounts: demo ? {} : JSON.parse(process.env.SWIFTCART_ROUTE_ACCOUNTS || '{}'),
   dbPath: process.env.SWIFTCART_DB,
 });
 const spec = readFileSync(new URL('../docs/openapi.yaml', import.meta.url), 'utf8');

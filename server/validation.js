@@ -91,9 +91,41 @@ function price(value) {
   return value;
 }
 
+function offerCode(value) {
+  requireThat(
+    typeof value === 'string' && /^[A-Z0-9_-]{1,32}$/.test(value),
+    400,
+    'Invalid offer code.',
+  );
+  return value;
+}
+
 export function product(input) {
   requireThat(typeof input?.active === 'boolean', 400, 'Specify whether the product is active.');
   const image = input.image ?? null;
+  const regular = price(input.price);
+  let offer = null;
+  if (input.offer != null) {
+    const { code, price: discounted, expiresAt } = input.offer;
+    requireThat(
+      price(discounted) < regular,
+      400,
+      'The offer must cost less than the regular price.',
+    );
+    requireThat(
+      typeof expiresAt === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T/.test(expiresAt) &&
+        expiresAt.endsWith('Z') &&
+        Number.isFinite(Date.parse(expiresAt)),
+      400,
+      'Enter a valid offer expiry in UTC.',
+    );
+    offer = {
+      code: offerCode(code),
+      price: discounted,
+      expiresAt: new Date(expiresAt).toISOString(),
+    };
+  }
   requireThat(
     image === null || (Number.isInteger(image) && image >= 0 && image <= 8),
     400,
@@ -104,7 +136,8 @@ export function product(input) {
     name: text(input.name, 80, 'name'),
     pack: text(input.pack, 40, 'pack size'),
     category: text(input.category, 40, 'category'),
-    price: price(input.price),
+    price: regular,
+    offer,
     active: input.active,
     image,
   };
@@ -133,7 +166,12 @@ export function checkout(input) {
       400,
       'Use 1–99 of each item.',
     );
-    return { barcode: id, quantity, price: price(item.price) };
+    return {
+      barcode: id,
+      quantity,
+      price: price(item.price),
+      ...(item.offerCode !== undefined ? { offerCode: offerCode(item.offerCode) } : {}),
+    };
   });
   return { requestId, code: storeCode(code), items: lines };
 }
