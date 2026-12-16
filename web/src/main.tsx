@@ -237,10 +237,17 @@ function App() {
     }
   }
 
-  function change(item: Product, delta: number) {
-    if (busy) return;
-    if (lines.length >= 100 && delta > 0 && !cart.quantities[item.barcode])
-      return setNotice('Maximum 100 different products per basket.');
+  function change(item: Product, delta: number): boolean {
+    if (busy) return false;
+    const quantity = cart.quantities[item.barcode] || 0;
+    if (lines.length >= 100 && delta > 0 && !quantity) {
+      setNotice('Maximum 100 different products per basket.');
+      return false;
+    }
+    if (quantity + delta > 99) {
+      setNotice('You already have 99 packs of ' + item.name + ' in your cart.');
+      return false;
+    }
     setCart((current) => {
       const quantities = { ...current.quantities };
       const next = (quantities[item.barcode] || 0) + delta;
@@ -249,6 +256,7 @@ function App() {
       else quantities[item.barcode] = next;
       return newCart(current.code, quantities);
     });
+    return true;
   }
 
   function update(order: Order) {

@@ -44,7 +44,7 @@ export function Modal({
 
 type ScannerProps = {
   title: string;
-  onCode: (code: string) => void;
+  onCode: (code: string, equivalentEan?: string) => void;
   onClose: () => void;
   manual?: boolean;
   product?: boolean;
@@ -80,7 +80,7 @@ export default function Scanner({
     };
     async function start() {
       try {
-        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        const { BrowserMultiFormatReader, BarcodeFormat } = await import('@zxing/browser');
         if (closed) return;
         const reader = new BrowserMultiFormatReader();
         stream = await navigator.mediaDevices.getUserMedia({
@@ -92,15 +92,20 @@ export default function Scanner({
         await player.play();
         if (closed) return;
         timer = window.setInterval(() => {
-          if (player.readyState < 2) return;
+          if (closed || player.readyState < 2) return;
           let result;
           try {
-            result = reader.decode(player).getText();
+            result = reader.decode(player);
           } catch {
             return;
           } // Most frames contain no complete code.
           stop();
-          callback.current(result);
+          // ZXing can report an EAN-13 starting with zero as the equivalent UPC-A.
+          const code = result.getText();
+          callback.current(
+            code,
+            result.getBarcodeFormat() === BarcodeFormat.UPC_A ? '0' + code : undefined,
+          );
         }, 240);
       } catch {
         if (!closed) {

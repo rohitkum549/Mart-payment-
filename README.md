@@ -25,8 +25,8 @@ Use `npm run start:api` to run only the API and Swagger. In separate terminals r
 ## Try a complete purchase
 
 1. Open the [printable entrance and pack codes](docs/demo-codes.pdf) on another screen or print the sheet. The default demo starts at FreshMart. Open the store menu to scan a branch QR or enter `FRESH` or `DAILY`.
-2. Tap **Scan item** or **Enter barcode**. Try `2000000000015` for bananas. The same pack costs ₹48 at FreshMart and ₹54 at Daily Mart. Switching branches asks before clearing the basket.
-3. Add milk, edit quantities, open the cart, then choose **Proceed to pay**. Review the amount and simulate UPI payment. Save or print the bill. The QR contains a one-use random code.
+2. Tap **Scan item** and scan the bananas (`2000000000015`). On a phone, [the cart](docs/screens/cart.png) opens with the scanned pack at the top. It costs ₹48 at FreshMart and ₹54 at Daily Mart. If the camera is unavailable, type the barcode.
+3. Tap **Scan next item** for each additional pack. At FreshMart, scan the bananas again and then milk (`2000000000022`). Check that you have two banana packs and one milk pack for ₹128. Choose **Proceed to pay**, review the amount and simulate UPI payment. Save or print the bill. The QR contains a one-use random code.
 4. On a second browser open **Staff portal** and choose **Exit staff** for the same branch. Scan the bill QR or type its text code. Match every line against the physical items and confirm once. A second scan should be refused.
 5. Sign out and choose **Admin** to print the entrance sign or add, edit and hide products. Rejoin the store to refresh prices. A stale basket is checked again at checkout.
 
@@ -65,11 +65,10 @@ React and TypeScript run in the browser. ZXing reads frames locally. One Express
 
 ```sh
 npm test
-npm run build
 npm run test:browser
 ```
 
-The Node tests include contract validation and compare documented routes with Express. Browser tests use isolated in-memory databases and Chromium. Set `CHROMIUM_PATH` to a local executable, use the detected Linux Chromium, or install the Playwright browser with `npx playwright install chromium`. Run `npm run labels` to regenerate the PDF. Test credentials and provider transports are local fixtures.
+The Node tests include contract validation and compare documented routes with Express. The browser command rebuilds the combined, shopper and staff apps, then runs Chromium against isolated in-memory databases. The [scan-to-cart checks](docs/qa.md#scan-to-cart) feed barcode images through the scanner and verify the basket and checkout. Set `CHROMIUM_PATH` to a local executable, use the detected Linux Chromium, or install the Playwright browser with `npx playwright install chromium`. Run `npm run labels` to regenerate the PDF. Test credentials and provider transports are local fixtures.
 
 ## Before a real store pilot
 

@@ -1,32 +1,123 @@
 import { test, expect } from '@playwright/test';
+import { feedCamera, productCamera } from './camera.js';
 
 const button = (p, name) => p.getByRole('button', { name, exact: true });
-async function feedCamera(page, image) {
-  // Keep the browser video and ZXing pipeline intact. Replace only the camera device.
-  await page.evaluate(async (src) => {
-    const frame = new Image();
-    frame.src = src;
-    await frame.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = 800;
-    canvas.height = 540;
-    const ctx = canvas.getContext('2d');
-    const paint = () => {
-      ctx.fillStyle = 'white';
-      ctx.fillRect(0, 0, 800, 540);
-      ctx.drawImage(frame, (800 - frame.width) / 2, (540 - frame.height) / 2);
-    };
-    navigator.mediaDevices.getUserMedia = async () => {
-      const stream = canvas.captureStream(20);
-      window.track = stream.getVideoTracks()[0];
-      const timer = setInterval(() => {
-        if (window.track.readyState === 'ended') clearInterval(timer);
-        else paint();
-      }, 50);
-      return stream;
-    };
-  }, image);
+
+async function expectCartItem(cart, name, quantity, unitPrice, lineTotal) {
+  const line = cart.locator('.line').filter({ hasText: name });
+  await expect(line).toHaveCount(1);
+  await expect(line.locator('strong')).toHaveText(name);
+  await expect(line.locator('strong')).toBeVisible();
+  await expect(line.locator('small')).toContainText(unitPrice + ' each');
+  await expect(line.locator('.quantity')).toHaveText(String(quantity));
+  await expect(line.locator('b')).toHaveText(lineTotal);
 }
+
+test('each intentional camera scan adds one pack and opens the mobile cart', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const cart = page.getByRole('dialog', { name: 'Basket review' });
+  await productCamera(page, '2000000000015');
+  await button(page, 'Scan item').click();
+  await expect(cart).toBeVisible({ timeout: 12000 });
+  await expectCartItem(cart, 'Robusta Banana', 1, '₹48', '₹48');
+  await expect(cart.locator('.total')).toHaveText('Total₹48');
+  // The camera supplies the same image on every frame. Only a new scan may add another.
+  expect(await page.evaluate(() => window.track.readyState)).toBe('ended');
+  await button(cart, 'Scan next item').click();
+  await expectCartItem(cart, 'Robusta Banana', 2, '₹48', '₹96');
+  await expect(cart.locator('.lines .line')).toHaveCount(1);
+  await expect(cart.locator('.total')).toHaveText('Total₹96');
+
+  await productCamera(page, '2000000000022');
+  await button(cart, 'Scan next item').click();
+  await expectCartItem(cart, 'Fresh Milk', 1, '₹32', '₹32');
+  await expectCartItem(cart, 'Robusta Banana', 2, '₹48', '₹96');
+  await expect(cart.locator('.line').first()).toContainText('Fresh Milk');
+  await expect(cart.getByText('Last scanned')).toBeVisible();
+  await expect(cart.locator('.cartHead span')).toHaveText('3');
+  await expect(cart.locator('.total')).toHaveText('Total₹128');
+
+  await productCamera(page, '2000000000992');
+  await button(cart, 'Scan next item').click();
+  await expect(page.getByRole('status')).toContainText('Barcode not found');
+  await page.getByRole('button', { name: /View cart \(3\)/ }).click();
+  await expect(cart.locator('.line')).toHaveCount(2);
+  await expect(cart.locator('.total')).toHaveText('Total₹128');
+  await button(cart, 'Proceed to pay').click();
+  await expect(page.locator('.receiptLine')).toHaveCount(2);
+  const bananas = page.locator('.receiptLine').filter({ hasText: 'Robusta Banana' });
+  await expect(bananas).toContainText('2 × ₹48');
+  await expect(bananas.locator('b')).toHaveText('₹96');
+  await expect(page.locator('.receiptLine').filter({ hasText: 'Fresh Milk' })).toContainText(
+    '1 × ₹32',
+  );
+  await expect(button(page, 'Simulate UPI payment · ₹128')).toBeVisible();
+});
+
+test('a scanner returning UPC-A can match the store’s zero-prefixed EAN-13', async ({
+  page,
+  request,
+}) => {
+  const barcode = '0001234567895';
+  const login = await request.post('/api/staff', {
+    data: { username: 'admin', password: 'swiftcart' },
+  });
+  expect(login.ok()).toBeTruthy();
+  const product = { barcode, name: 'Test pack', pack: '100 g', price: 1250, category: 'Samples' };
+  const setActive = (active) =>
+    request.put('/api/products/' + barcode, { data: { ...product, active } });
+  expect((await setActive(true)).ok()).toBeTruthy();
+  try {
+    await page.goto('/');
+    await productCamera(page, barcode);
+    await button(page, 'Scan item').click();
+    const cart = page.locator('.desktopCart');
+    await expectCartItem(cart, 'Test pack', 1, '₹12.50', '₹12.50');
+    await button(cart, 'Proceed to pay').click();
+    await expect(button(page, 'Simulate UPI payment · ₹12.50')).toBeVisible();
+  } finally {
+    expect((await setActive(false)).ok()).toBeTruthy();
+  }
+});
+
+test('denied camera access allows manual entry without adding an extra pack', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('Permission denied', 'NotAllowedError');
+    };
+  });
+  await button(page, 'Scan item').click();
+  await expect(page.getByRole('alert')).toContainText('Camera unavailable');
+  await page.getByLabel('Barcode number').fill('2000000000022');
+  await button(page, 'Add item').click();
+  const cart = page.getByRole('dialog', { name: 'Basket review' });
+  await expectCartItem(cart, 'Fresh Milk', 1, '₹32', '₹32');
+  await expect(cart.locator('.total')).toHaveText('Total₹32');
+});
+
+test('scanning a pack at the 99-pack limit leaves the cart unchanged', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'swiftcart',
+      JSON.stringify({
+        code: 'FRESH',
+        quantities: { 2000000000022: 99 },
+        requestId: crypto.randomUUID(),
+      }),
+    );
+  });
+  await page.goto('/');
+  const cart = page.locator('.desktopCart');
+  await expectCartItem(cart, 'Fresh Milk', 99, '₹32', '₹3,168');
+  await productCamera(page, '2000000000022');
+  await button(cart, 'Scan next item').click();
+  await expect(page.getByRole('status')).toContainText('already have 99 packs of Fresh Milk');
+  await expectCartItem(cart, 'Fresh Milk', 99, '₹32', '₹3,168');
+  await expect(cart.locator('.total')).toHaveText('Total₹3,168');
+});
 
 test('mobile EAN scan, typed pack, payment, QR exit and rejection on replay', async ({
   page,
@@ -34,23 +125,19 @@ test('mobile EAN scan, typed pack, payment, QR exit and rejection on replay', as
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(button(page, 'Scan item')).toBeVisible();
-  await page.addScriptTag({ path: 'node_modules/jsbarcode/dist/JsBarcode.all.min.js' });
-  const ean = await page.evaluate(() => {
-    const canvas = document.createElement('canvas');
-    window.JsBarcode(canvas, '2000000000015', { format: 'EAN13', width: 4, height: 200 });
-    return canvas.toDataURL();
-  });
-  await feedCamera(page, ean);
+  await productCamera(page, '2000000000015');
   await button(page, 'Scan item').click();
-  await expect(page.getByText(/Robusta Banana added/)).toBeVisible({ timeout: 12000 });
-  expect(await page.evaluate(() => window.track.readyState)).toBe('ended');
+  const modal = page.getByRole('dialog', { name: 'Basket review' });
+  await expect(modal).toBeVisible({ timeout: 12000 });
+  await expectCartItem(modal, 'Robusta Banana', 1, '₹48', '₹48');
+  await button(modal, 'Close').click();
   await button(page, 'Enter barcode').click();
   await page.getByLabel('Barcode number').fill('2000000000022');
   await button(page, 'Add item').click();
+  await expectCartItem(modal, 'Fresh Milk', 1, '₹32', '₹32');
   await page.reload();
   await page.getByRole('button', { name: /View cart \(2\)/ }).click();
-  const modal = page.getByRole('dialog');
+  await expectCartItem(modal, 'Robusta Banana', 1, '₹48', '₹48');
   await button(modal, 'Increase Fresh Milk').click();
   await expect(modal.locator('.total')).toContainText('₹112');
   await button(modal, 'Proceed to pay').click();
@@ -96,7 +183,9 @@ test('desktop filters and manual store change isolate prices and cart', async ({
   await button(page, 'Continue').click();
   await expect(page.getByText('Daily Mart', { exact: true })).toBeVisible();
   await expect(page.locator('.total')).toHaveText('Total₹0');
-  await button(page, 'Add Fresh Milk').click();
+  await productCamera(page, '2000000000022');
+  await button(page, 'Scan item').click();
+  await expectCartItem(page.locator('.desktopCart'), 'Fresh Milk', 1, '₹30', '₹30');
   await expect(page.locator('.total')).toHaveText('Total₹30');
   await button(page, 'Clear cart').click();
   await button(page, 'Clear all items').click();

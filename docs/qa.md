@@ -2,6 +2,20 @@
 
 Run `node --test tests/api.test.js` from the repository root after installing dependencies. This exercises HTTP routes against disposable SQLite databases, including non-demo paths with a fake Razorpay transport. It makes no bank requests. Run the broader checks listed in the README before handoff.
 
+## Scan to cart
+
+Start with an empty FreshMart basket. Use the [practice barcodes](demo-codes.pdf) on a second screen or printed sheet. On a phone the cart should open after every successful scan. On desktop check the cart at the right.
+
+| Action | Expected basket | Total |
+| --- | --- | --- |
+| Tap **Scan item** and hold `2000000000015` in view. | One Robusta Banana pack at ₹48. The camera stops after a single read. | ₹48 |
+| Tap **Scan next item** and scan the same code. | One line with quantity 2. | ₹96 |
+| Tap **Scan next item** and scan `2000000000022`. | Fresh Milk at ₹32 appears first. Both banana packs remain. The cart shows 3 packs. | ₹128 |
+| Enter an unknown barcode such as `2000000000992`. | The app reports an unknown barcode. Both lines and their quantities stay unchanged. | ₹128 |
+| Open the cart and tap **Proceed to pay**. | The server returns the same quantities, unit prices and line totals. | ₹128 |
+
+Run `npm run test:browser` to reproduce these checks in Chromium. [The camera fixture](../tests/camera.js) streams generated barcode images through the browser video element and ZXing decoder, including the unknown code. [Shopper tests](../tests/shopping.spec.js) inspect the cart after each scan, including repeat scans, a zero-prefixed EAN-13, different branch prices, camera denial and the 99-pack limit. [Separate client tests](../tests/clients.spec.js) scan a pack after a manager changes its price and follow that amount through payment and exit. Physical camera checks still require a phone.
+
 ## Two-device demo
 
 Use a fresh demo database, an Android phone in Chrome, and a second device for staff. Use separate browser profiles. Serve over HTTPS when accessing from a phone. The demo skips the physical location requirement. Its receipts cannot prove a real purchase.

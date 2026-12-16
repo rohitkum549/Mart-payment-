@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { productCamera } from './camera.js';
 
 const api = 'http://127.0.0.1:3199';
 const shop = 'http://127.0.0.1:3201';
@@ -32,7 +33,9 @@ test('independent shopper and staff apps share prices, payments and exit state',
     await operator.getByRole('button', { name: 'Sign out' }).click();
 
     await page.goto(shop + '/#staff');
-    await page.getByLabel('Add Fresh Milk').click();
+    await productCamera(page, '2000000000022');
+    await page.getByRole('button', { name: 'Scan item' }).click();
+    await expect(page.locator('.desktopCart .line')).toContainText('Fresh Milk');
     await expect(page.getByRole('link', { name: /Staff/ })).toHaveCount(0);
     await expect(page.locator('.total')).toHaveText('Total₹33.50');
     await page.getByRole('button', { name: 'Proceed to pay' }).click();

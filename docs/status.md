@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | 1. Set up the store | Operator and admin | Register the branch, radius and staff accounts. Load barcodes and prices. Print the entrance QR. | The admin sees only their store’s catalogue. |
 | 2. Enter | Shopper | Scan the entrance QR or type the code. When GPS is enabled, allow precise location. | The correct store name, address and shelf appear. The default demo starts inside FreshMart and skips GPS. |
-| 3. Shop | Shopper | Scan each pack or type its barcode. Adjust quantities and review the total. | A banana pack costs ₹48 at FreshMart and ₹54 at Daily Mart. Switching stores asks before clearing items. |
+| 3. Shop | Shopper | Scan one pack. Check the [cart](screens/cart.png) and tap **Scan next item** to continue. | The latest pack appears first. Each repeat scan adds one to the existing quantity. |
 | 4. Check out | Shopper and server | The server verifies the store, location when required, current prices and total. The shopper approves payment. | Changed prices require review. Pending orders have no exit code. Demo payment moves no money. |
 | 5. Collect the bill | Shopper | Open the itemised bill in My bills and present its QR. | A confirmed order has a printable bill in the same browser. |
 | 6. Leave | Exit staff | Scan the bill, match each physical pack and quantity, then confirm. | The first confirmation records exit. A second attempt is rejected. Escalate mismatches to a cashier. |
@@ -27,6 +27,18 @@
 | 6. Staff | Done for demo | [Account setup](server.md), store signs, catalogue edits and single-use exit verification | Train staff and rehearse exceptions. |
 | 7. Automated QA | Done for demo | Build, server, contract and browser checks | Complete [field checks](qa.md#pilot-gates). |
 | 8. Controlled pilot | Pending | [Pilot plan](plan.md#delivery-status-and-next-sprint) and acceptance criteria | Select a branch, complete the checks below and obtain merchant approval. |
+
+## Update • Scan to cart
+
+| Scenario | Result | Verified behaviour |
+| --- | --- | --- |
+| Scan a product on a phone-sized screen | Passed in Chromium | The camera stops and the cart opens with the pack, branch price, quantity and updated total. |
+| Scan the same pack again | Passed | Two banana packs share one line at ₹96. Adding milk brings the FreshMart total to ₹128. Checkout shows the same three packs. |
+| Change stores or edit prices | Passed | Milk scans at ₹32 in FreshMart and ₹30 in Daily Mart. The separate shopper app also charges the manager’s updated demo price of ₹33.50. |
+| Scan a barcode with leading zeroes | Fixed | The scanner now recognises the store’s `0001234567895` even when the camera reports its 12-digit UPC-A equivalent. |
+| Unknown barcode or quantity limit | Passed | The app explains the problem and leaves the basket unchanged. |
+| Camera permission denied | Passed | Manual entry adds one pack and opens the same cart. |
+| Scan printed packs on Android | Pending | Run the [phone checklist](qa.md#scan-to-cart) with a physical device over HTTPS. |
 
 ## Update • One server and separate interfaces
 
@@ -64,5 +76,5 @@ The [Paperclip package](paperclip.md) contains six roles and eight tasks. Its im
 | --- | --- | --- |
 | `npm run build` | Passed | TypeScript and production build with two non-blocking Lucide module directive warnings |
 | `npm test` | 18 of 18 passed | 10 API, 7 payment adapter and 1 contract test |
-| `npm run test:browser` | 8 of 8 passed | Six combined demo checks plus two API-only and independent client checks |
+| `npm run test:browser` | 12 of 12 passed | Ten combined demo checks plus two API-only and independent client checks |
 | Physical store trial | Pending | Camera input, GPS and provider responses were simulated. No bank transfer or queue-time measurement took place. |
