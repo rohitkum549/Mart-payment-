@@ -2,6 +2,18 @@
 
 Run `node --test tests/api.test.js` from the repository root after installing dependencies. This exercises HTTP routes against disposable SQLite databases, including non-demo paths with a fake Razorpay transport. It makes no bank requests. Run the broader checks listed in the README before handoff.
 
+## Two-item marketplace purchase
+
+Run `npm run verify` to rebuild all three interfaces and run the automated tests. The [marketplace browser walkthrough](../tests/marketplace.spec.js) feeds actual QR images rendered by the admin screen through a simulated video stream. The [server checks](../tests/marketplace.test.js) exercise account privacy, price tampering, routing, reconciliation and a legacy database upgrade. The provider transport is a fixture.
+
+| Action | Expected outcome |
+| --- | --- |
+| Use a fresh demo, page 2 of the [practice sheet](demo-codes.pdf), a shopper phone and a staff device. Register and select FreshMart by QR. | The phone opens the FreshMart shelf. A different store’s item QR is refused. |
+| Scan one banana item QR and one milk item QR. Scan the banana offer twice. | The total changes from ₹48 to ₹80 to ₹72 and stays there. Reload and verify two packs. |
+| Simulate payment. Open the FreshMart admin transfer report, then sign out and switch to exit staff. | The report shows ₹72 as simulated. The bill has ₹40 bananas and ₹32 milk. |
+| Scan the bill at the exit, compare both physical packs and confirm once. Sign back in on another shopper device. | The shopper can recover the receipt. The same exit code cannot be used again. |
+| In the provider test environment, verify the platform’s capture and the branch destination. Run `npm run reconcile` twice. | No second transfer. Confirm amount, recipient and actual settlement status in the provider dashboard. Document any discrepancy before release. |
+
 ## Scan to cart
 
 Start with an empty FreshMart basket. Use the [practice barcodes](demo-codes.pdf) on a second screen or printed sheet. On a phone the cart should open after every successful scan. On desktop check the cart at the right.

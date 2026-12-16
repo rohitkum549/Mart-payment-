@@ -1,10 +1,10 @@
 # SwiftCart
 
-A mobile web self-checkout for Indian grocery stores. Join an enrolled branch, scan packaged items, review the store’s prices, pay by UPI and show one digital bill to an exit checker. Shoppers need a browser and no account. The storefront, staff portal, API, database and documentation live in this repository.
+A mobile web self-checkout for Indian grocery stores. Join an enrolled branch, scan packaged items, review the store’s prices, pay by UPI and show one digital bill to an exit checker. Shoppers sign in to keep bills across devices. The local demo also allows guests. The storefront, staff portal, API, database and documentation live in this repository.
 
 **Start with demo mode.** The two example stores and their prices are fictional. Simulated payments move no money. Real retailers must supply their own catalogue and complete merchant onboarding before processing payments.
 
-[Progress and fixes](docs/status.md) · [Mobile screen guide](docs/design.md#mobile-screen-guide) · [Delivery plan](docs/plan.md) · [Swagger contract](docs/openapi.yaml) · [Demo codes](docs/demo-codes.pdf)
+[Architecture, tasks and costs](docs/marketplace.md) · [Progress and fixes](docs/status.md) · [Mobile screen guide](docs/design.md#mobile-screen-guide) · [Delivery plan](docs/plan.md) · [Swagger contract](docs/openapi.yaml) · [Demo codes](docs/demo-codes.pdf)
 
 ## Run
 
@@ -24,28 +24,44 @@ Use `npm run start:api` to run only the API and Swagger. In separate terminals r
 
 ## Try a complete purchase
 
-1. Open the [printable entrance and pack codes](docs/demo-codes.pdf) on another screen or print the sheet. The default demo starts at FreshMart. Open the store menu to scan a branch QR or enter `FRESH` or `DAILY`.
+1. Open the [printable entrance and pack codes](docs/demo-codes.pdf) on another screen or print the sheet. Sign in or create a shopper account, or continue as a demo guest. Choose FreshMart in the directory, scan the entrance QR or type `FRESH`.
 2. Tap **Scan item** and scan the bananas (`2000000000015`). On a phone, [the cart](docs/screens/cart.png) opens with the scanned pack at the top. It costs ₹48 at FreshMart and ₹54 at Daily Mart. If the camera is unavailable, type the barcode.
 3. Tap **Scan next item** for each additional pack. At FreshMart, scan the bananas again and then milk (`2000000000022`). Check that you have two banana packs and one milk pack for ₹128. Choose **Proceed to pay**, review the amount and simulate UPI payment. Save or print the bill. The QR contains a one-use random code.
 4. On a second browser open **Staff portal** and choose **Exit staff** for the same branch. Scan the bill QR or type its text code. Match every line against the physical items and confirm once. A second scan should be refused.
 5. Sign out and choose **Admin** to print the entrance sign or add, edit and hide products. Rejoin the store to refresh prices. A stale basket is checked again at checkout.
 
+### Two-item offer demo
+
+Use page 2 of the [practice sheet](docs/demo-codes.pdf) with a fresh demo database. On an existing installation run `SWIFTCART_DB=:memory: npm start` for an isolated demo. On upgrade, the sample offer is added only to an unchanged legacy demo pack. Existing edits are preserved.
+
+| Scan | Cart | Total |
+| --- | --- | --- |
+| FreshMart entrance | Empty | ₹0 |
+| Banana item QR | One pack | ₹48 |
+| Milk item QR | Two packs | ₹80 |
+| Banana offer QR | Same two packs, ₹8 saved | ₹72 |
+| Same offer again | No additional units | ₹72 |
+
+Simulate payment. The store admin can open **Mart transfers** and select **View report**. The transfer is marked simulated. The exit checker should match two packs at ₹72.
+
 To rehearse the location requirement without payment credentials start with `SWIFTCART_DEMO_GPS=1 npm start`. FreshMart’s sample centre is 12.9784, 77.6408 with a 150 m radius. Use browser developer tools to emulate a position here and outside the radius. The default demo skips this requirement. Merchant mode always requires location.
 
 ## Architecture and API
 
-React and TypeScript run in the browser. ZXing reads frames locally. One Express service serves the compiled UI and ten operations backed by SQLite. A branch catalogue arrives in one response. Scans, filters and quantity changes need no separate requests. The server rechecks the basket against current prices, computes the amount in paise and records the order for safe retries.
+React and TypeScript run in the browser. ZXing reads frames locally. One Express service serves the compiled UI and 13 operations backed by SQLite. A branch catalogue arrives in one response. Scans, filters and quantity changes need no separate requests. The server rechecks the basket against current prices, computes the amount in paise and records the order for safe retries.
 
 | Method and path under `/api` | Responsibility |
 | --- | --- |
-| GET `/session` | Issue guest cookie, return order history and staff context |
+| GET `/session` | Return shopper, mart directory, order history and staff context |
+| POST and DELETE `/shopper` | Register, sign in or sign out |
+| GET `/settlements` | Admin report of the latest 50 paid orders for this branch |
 | POST `/store` | Resolve branch code, check range, start visit, return shelf |
 | POST `/orders` | Check active visit and location, validate products and create or resume checkout |
 | GET `/orders/{id}` | Refresh an owned order and recover a missed payment confirmation |
 | POST `/orders/{id}/simulate` | Complete a demo payment only |
 | POST `/webhooks/razorpay` | Verify a signed payment capture |
 | POST and DELETE `/staff` | Sign in and sign out |
-| PUT `/products/{barcode}` | Maintain a pack in the admin’s branch |
+| PUT `/products/{barcode}` | Maintain a pack and its optional offer in the admin’s branch |
 | POST `/exit` | Inspect a paid bill or consume the exit code atomically |
 
 ## Repository map
@@ -64,12 +80,11 @@ React and TypeScript run in the browser. ZXing reads frames locally. One Express
 ## Verification
 
 ```sh
-npm test
-npm run test:browser
+npm run verify
 ```
 
 The Node tests include contract validation and compare documented routes with Express. The browser command rebuilds the combined, shopper and staff apps, then runs Chromium against isolated in-memory databases. The [scan-to-cart checks](docs/qa.md#scan-to-cart) feed barcode images through the scanner and verify the basket and checkout. Set `CHROMIUM_PATH` to a local executable, use the detected Linux Chromium, or install the Playwright browser with `npx playwright install chromium`. Run `npm run labels` to regenerate the PDF. Test credentials and provider transports are local fixtures.
 
 ## Before a real store pilot
 
-Complete [the field checks](docs/qa.md) and [payment onboarding](docs/payments.md) on isolated merchant test infrastructure. The current design assumes one merchant account per deployment and one Node process. A merchant must verify physical devices, location accuracy, POS price and stock sync, payment recovery, tax invoices, refunds and staff exceptions. Screenshots alone are never proof of payment. The app cannot confirm unscanned items or prevent location spoofing. Retain the staffed check and a cashier fallback.
+Complete [the field checks](docs/qa.md) and [payment onboarding](docs/payments.md) on isolated merchant test infrastructure. This design uses a single Node API and one Razorpay platform with an approved Route linked account for each retailer. Confirm the [routing and reconciliation setup](docs/payments.md) before using merchant mode. A merchant must verify physical devices, location accuracy, POS price and stock sync, payment recovery, tax invoices, refunds and staff exceptions. Screenshots alone are never proof of payment. The app cannot confirm unscanned items or prevent location spoofing. Retain the staffed check and a cashier fallback.
