@@ -17,11 +17,12 @@ import {
   Store as StoreIcon,
   Trash2,
 } from 'lucide-react';
+import { itemLabel, offerLabel } from '../../shared/labels.js';
 import { money } from './shared';
 import type { Product, Line, Store } from '../../shared/client';
 import Scanner, { Modal } from './Scanner';
 
-type CartActions = { change: (item: Product, delta: number) => boolean };
+type CartActions = { change: (item: Product, delta: number, offerCode?: string) => boolean };
 
 function Quantity({ item, quantity, change }: CartActions & { item: Product; quantity: number }) {
   if (!quantity)
@@ -229,18 +230,35 @@ export default function Shop({
   const close = () => setModal(undefined);
   const scan = (value: string, equivalentEan?: string) => {
     close();
+    const offerScan = value.startsWith('SC1:OFFER:');
+    const qr = value.startsWith('SC1:');
+    if (qr && value.split(':')[2] !== store.code)
+      return notify('This QR belongs to another mart. Check your store.');
     const found =
       store.products.find((p) => p.barcode === value) ??
-      store.products.find((p) => p.barcode === equivalentEan);
+      store.products.find(
+        (p) =>
+          p.barcode === equivalentEan ||
+          itemLabel(store.code, p.barcode) === value ||
+          (p.offer && offerLabel(store.code, p.barcode, p.offer.code) === value),
+      );
+    if (offerScan && (!found?.offer || Date.parse(found.offer.expiresAt) <= Date.now()))
+      return notify('Offer expired or unavailable in this mart.');
     if (!found)
       return notify('Barcode not found in ' + store.name + '. Check the pack or ask staff.');
-    if (!change(found, 1)) return;
+    const existing = lines.find((p) => p.barcode === found.barcode);
+    const offerCode = offerScan ? found.offer?.code : undefined;
+    if (!change(found, offerScan && existing ? 0 : 1, offerCode)) return;
     setLastScan(found.barcode);
     if (window.matchMedia('(max-width: 860px)').matches) {
       notify('');
       setModal('cart');
     } else {
-      notify(found.name + ' added · ' + money(found.price));
+      notify(
+        offerScan
+          ? 'Offer applied · ' + money(found.offer!.price) + ' each'
+          : found.name + ' added · ' + money(existing?.price ?? found.price),
+      );
     }
   };
   const cart = (
@@ -271,6 +289,11 @@ export default function Shop({
                   </span>
                 )}
                 <strong>{p.name}</strong>
+                {p.offerCode && (
+                  <small className="offerNote">
+                    Offer {p.offerCode} · Save {money((p.regularPrice! - p.price) * p.quantity)}
+                  </small>
+                )}
                 <small>
                   {p.pack} · {money(p.price)} each
                 </small>
@@ -367,7 +390,7 @@ export default function Shop({
               <h1>
                 Scan. Pay. <em>Go.</em>
               </h1>
-              <p>Add items as you shop and skip the queue.</p>
+              <p>Scan product barcodes, item QRs or offers.</p>
               <div className="row">
                 <button className="scan" disabled={busy} onClick={() => setModal('scan')}>
                   <ScanBarcode size={23} />
@@ -434,11 +457,12 @@ export default function Shop({
             <li>
               Use the store menu to scan the entrance QR.{' '}
               {demo
-                ? 'In demo mode you start in a sample store.'
+                ? 'In demo mode you can choose a sample store.'
                 : 'Allow location access inside the store.'}
             </li>
             <li>
-              Scan one pack at a time. Check the item and quantity in your cart, then tap
+              Scan one pack at a time. An offer QR discounts that product in your cart or adds the
+              first pack. Check the item and quantity in your cart, then tap
               <strong> Scan next item</strong> for another pack. You can also type a barcode or
               choose from the catalogue.
             </li>

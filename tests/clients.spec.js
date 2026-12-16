@@ -33,6 +33,7 @@ test('independent shopper and staff apps share prices, payments and exit state',
     await operator.getByRole('button', { name: 'Sign out' }).click();
 
     await page.goto(shop + '/#staff');
+    await page.getByRole('button', { name: /FreshMart/ }).click();
     await productCamera(page, '2000000000022');
     await page.getByRole('button', { name: 'Scan item' }).click();
     await expect(page.locator('.desktopCart .line')).toContainText('Fresh Milk');

@@ -128,7 +128,7 @@ export default function Scanner({
             <video muted playsInline ref={video} />
             <ScanLine />
           </div>
-          <p>Hold the {product ? 'barcode' : 'QR code'} steady inside the frame.</p>
+          <p>Hold the {product ? 'barcode or QR' : 'QR code'} steady inside the frame.</p>
         </>
       )}
       {error && (
@@ -149,9 +149,9 @@ export default function Scanner({
             id="scanCode"
             required
             value={text}
-            inputMode={product ? 'numeric' : 'text'}
+            inputMode="text"
             autoFocus={manual}
-            placeholder={product ? 'Type barcode' : 'Type or paste code'}
+            placeholder={product ? 'Barcode or QR text' : 'Type or paste code'}
             onChange={(e) => setText(e.target.value)}
           />
           <button className="primary" disabled={!text.trim()}>

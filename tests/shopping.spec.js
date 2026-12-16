@@ -3,6 +3,11 @@ import { feedCamera, productCamera } from './camera.js';
 
 const button = (p, name) => p.getByRole('button', { name, exact: true });
 
+async function openFresh(page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: /FreshMart/ }).click();
+}
+
 async function expectCartItem(cart, name, quantity, unitPrice, lineTotal) {
   const line = cart.locator('.line').filter({ hasText: name });
   await expect(line).toHaveCount(1);
@@ -15,7 +20,7 @@ async function expectCartItem(cart, name, quantity, unitPrice, lineTotal) {
 
 test('each intentional camera scan adds one pack and opens the mobile cart', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await openFresh(page);
   const cart = page.getByRole('dialog', { name: 'Basket review' });
   await productCamera(page, '2000000000015');
   await button(page, 'Scan item').click();
@@ -69,7 +74,7 @@ test('a scanner returning UPC-A can match the store’s zero-prefixed EAN-13', a
     request.put('/api/products/' + barcode, { data: { ...product, active } });
   expect((await setActive(true)).ok()).toBeTruthy();
   try {
-    await page.goto('/');
+    await openFresh(page);
     await productCamera(page, barcode);
     await button(page, 'Scan item').click();
     const cart = page.locator('.desktopCart');
@@ -83,7 +88,7 @@ test('a scanner returning UPC-A can match the store’s zero-prefixed EAN-13', a
 
 test('denied camera access allows manual entry without adding an extra pack', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await openFresh(page);
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       throw new DOMException('Permission denied', 'NotAllowedError');
@@ -124,7 +129,7 @@ test('mobile EAN scan, typed pack, payment, QR exit and rejection on replay', as
   browser,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await openFresh(page);
   await productCamera(page, '2000000000015');
   await button(page, 'Scan item').click();
   const modal = page.getByRole('dialog', { name: 'Basket review' });
@@ -171,13 +176,14 @@ test('mobile EAN scan, typed pack, payment, QR exit and rejection on replay', as
 });
 
 test('desktop filters and manual store change isolate prices and cart', async ({ page }) => {
-  await page.goto('/');
+  await openFresh(page);
   await button(page, 'Dairy').click();
   await expect(page.locator('.product')).toHaveCount(2);
   await page.getByLabel('Search products').fill('Milk');
   await button(page, 'Add Fresh Milk').click();
   await expect(page.locator('.total')).toHaveText('Total₹32');
   await page.getByRole('button', { name: /Change store/ }).click();
+  await button(page, 'Scan store QR').click();
   page.once('dialog', (d) => d.accept());
   await page.getByLabel('Enter code').fill('DAILY');
   await button(page, 'Continue').click();
@@ -193,7 +199,7 @@ test('desktop filters and manual store change isolate prices and cart', async ({
 });
 
 test('manager updates a price and shopper must review the change', async ({ page, browser }) => {
-  await page.goto('/');
+  await openFresh(page);
   await button(page, 'Add Butter Biscuits').click();
   const admin = await browser.newPage();
   try {
@@ -213,7 +219,7 @@ test('manager updates a price and shopper must review the change', async ({ page
 
 test('Swagger displays the installed routes', async ({ page }) => {
   await page.goto('/docs/');
-  await expect(page.locator('.opblock')).toHaveCount(10);
+  await expect(page.locator('.opblock')).toHaveCount(13);
 });
 
 test('GPS demo gates entrance, hides the shelf on leaving and rechecks payment', async ({
@@ -225,12 +231,10 @@ test('GPS demo gates entrance, hides the shelf on leaving and rechecks payment',
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation(outside);
   await page.goto('http://127.0.0.1:3198');
-  await button(page, 'Scan store QR').click();
-  await button(page, 'FreshMart · Indiranagar').click();
+  await page.getByRole('button', { name: /FreshMart/ }).click();
   await expect(page.getByRole('status')).toContainText('outside the store');
   await context.setGeolocation(inside);
-  await button(page, 'Scan store QR').click();
-  await button(page, 'FreshMart · Indiranagar').click();
+  await page.getByRole('button', { name: /FreshMart/ }).click();
   await button(page, 'Add Brown Bread').click();
   await context.setGeolocation(outside);
   await expect(button(page, 'Rejoin FRESH')).toBeVisible();

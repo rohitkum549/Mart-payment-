@@ -62,7 +62,7 @@ export function Bills({ orders }: { orders: Order[] }) {
   return (
     <main className="narrow">
       <h1>My bills</h1>
-      <p>Orders from this browser. Save a copy before clearing site data.</p>
+      <p>Signed-in orders follow your account. Save a copy of guest bills before signing in.</p>
       {!orders.length && (
         <div className="panel empty">
           <ReceiptText size={36} />
@@ -205,6 +205,12 @@ export default function Checkout({
           <div className="between receiptLine" key={item.barcode}>
             <div>
               {item.name}
+              {item.offerCode && (
+                <small className="offerNote">
+                  Offer {item.offerCode} · Saved{' '}
+                  {money((item.regularPrice! - item.price) * item.quantity)}
+                </small>
+              )}
               <small>
                 {item.pack} · {item.quantity} × {money(item.price)}
               </small>
