@@ -1,6 +1,6 @@
 -- Optional, fictional test data. Re-running leaves any staff changes intact.
 begin;
-set local search_path = pg_catalog, mart_management;
+set local search_path = pg_catalog, mart;
 insert into areas(name) values ('Kolkata'), ('Howrah') on conflict do nothing;
 insert into marts(code,name,address,area,latitude,longitude,radius,status) values
   ('KOL1','FreshMart','Central Avenue, Kolkata','Kolkata',22.5726,88.3639,150,'active'),

@@ -19,7 +19,7 @@ The platform uses the Supabase project for Auth and PostgreSQL. It has its own s
 
 ## Data ownership
 
-The [migration](../supabase/migrations/004_mart_management.sql) creates the private `mart_management` schema. Supabase owns `auth.users`. The other tables in this diagram belong to the application. Keep `mart_management` out of the Supabase Data API's exposed schemas.
+The [migration](../supabase/migrations/004_mart.sql) creates the private `mart` schema. Supabase owns `auth.users`. The other tables in this diagram belong to the application. Keep `mart` out of the Supabase Data API's exposed schemas.
 
 ```mermaid
 erDiagram

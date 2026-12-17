@@ -42,4 +42,6 @@ volumes:
   data:
 configs:
   schema:
-    content: CREATE SCHEMA IF NOT EXISTS auth;
+    content: |
+      CREATE SCHEMA IF NOT EXISTS auth;
+      CREATE SCHEMA IF NOT EXISTS mart;

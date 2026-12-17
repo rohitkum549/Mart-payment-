@@ -22,7 +22,7 @@ async function setup(t) {
   const posKeys = { [code]: randomUUID(), KOL2: randomUUID() };
   const { app, register, tx, owner } = await fixture(t, { posKeys });
   await owner.query(
-    `INSERT INTO mart_management.marts(code,name,address,area,latitude,longitude,radius,status)
+    `INSERT INTO mart.marts(code,name,address,area,latitude,longitude,radius,status)
     VALUES($1,'Test shop','Market','Kolkata',$2,$3,100,'active')`,
     [code, position.latitude, position.longitude],
   );

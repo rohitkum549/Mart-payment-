@@ -1,6 +1,6 @@
 # Database contract
 
-The [migration](../../supabase/migrations/004_mart_management.sql) defines the schema, constraints, indexes, triggers and row-level policies. The [relationship diagram](../../docs/platform-architecture.md) shows the cardinalities.
+The [migration](../../supabase/migrations/004_mart.sql) defines the schema, constraints, indexes, triggers and row-level policies. The [relationship diagram](../../docs/platform-architecture.md) shows the cardinalities.
 
 | Entity | Key and scope | Invariant |
 | --- | --- | --- |
@@ -18,6 +18,6 @@ The [migration](../../supabase/migrations/004_mart_management.sql) defines the s
 | `returns` | Order UUID | One case, reason, reviewer, decision, external hold flag and unique refund reference |
 | `audit` | Generated ID | Actor, event, subject and time for privileged actions. Never put credentials or QR contents here |
 
-Application tables live in `mart_management`. All 12 use row-level security. No browser role receives direct grants. The server sets the non-owner role `mart_api` and transaction-local identity and portal context. System transactions handle authentication and order transitions with explicit caller checks in the payment engine. No transaction context survives release of a pooled connection.
+Application tables live in `mart`. All 12 use row-level security. No browser role receives direct grants. The server sets the non-owner role `mart_api` and transaction-local identity and portal context. System transactions handle authentication and order transitions with explicit caller checks in the payment engine. No transaction context survives release of a pooled connection.
 
 Use the [seed](../../supabase/seed.sql) only with disposable or development data. The migration supports an existing PostGIS extension in public or extensions. It installs the extension in extensions when missing. The API issues indexed geographic searches and holds product locks in barcode order at checkout.

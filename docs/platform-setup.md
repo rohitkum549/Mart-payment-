@@ -52,14 +52,14 @@ Only fixed-price packs and full pre-exit returns are supported. Use the retailer
 
 Use a separate non-production project for acceptance. Keep the SQLite pilot and its backups intact. This change creates new tables and identities. It does not import old passwords, sessions, financial records or POS connections. Reconcile previous orders before cutover. Preserve a read-only historical ledger and invite shoppers to sign in again.
 
-1. Configure Supabase email authentication, approved site URL, email confirmation and mail delivery. Keep `mart_management` outside exposed Data API schemas. Back up the project before applying migrations. Choose a database account with role, schema and PostGIS installation privileges.
+1. Configure Supabase email authentication, approved site URL, email confirmation and mail delivery. Keep `mart` outside exposed Data API schemas. Back up the project before applying migrations. Choose a database account with role, schema and PostGIS installation privileges.
 2. Provide an owner PostgreSQL URL in `MART_MIGRATION_URL` to the migration process only. Use a direct or session pool connection, a percent-encoded password and no URL query parameters. For a private CA set `MART_CA_FILE` to the Supabase database root certificate. Remote TLS certificates are verified.
-3. Run `npm run platform:migrate` or apply [the SQL migration](../supabase/migrations/004_mart_management.sql) once in the Supabase SQL editor. The script checks for an existing schema and leaves it unchanged. Inspect the migration history before reusing an existing schema. Do not apply the example seed to a production project.
+3. Run `npm run platform:migrate` or apply [the SQL migration](../supabase/migrations/004_mart.sql) once in the Supabase SQL editor. The script checks for an existing schema and leaves it unchanged. Inspect the migration history before reusing an existing schema. Do not apply the example seed to a production project.
 4. Create a dedicated database login with a securely generated password in your secret manager. Grant it membership of `mart_api` with permission to set that role. Example SQL for a new login follows. Set its password securely before connecting. Insert only areas you operate.
    ```sql
    create role swiftcart_runtime login noinherit nosuperuser nocreatedb nocreaterole nobypassrls;
    grant mart_api to swiftcart_runtime;
-   insert into mart_management.areas(name) values ('Kolkata') on conflict do nothing;
+   insert into mart.areas(name) values ('Kolkata') on conflict do nothing;
    ```
 5. Provide `MART_DATABASE_URL` using that restricted login, `SUPABASE_URL` with the project HTTPS origin and `SUPABASE_PUBLISHABLE_KEY` with the project's publishable key. The server rejects an owner or RLS-bypassing login. Never put the database URL or a service role key in browser code. The server can set the trusted internal transaction context. Protect its credentials accordingly.
 6. For the first administrator run `npm run platform:bootstrap -- verified-address@example.org` with the owner URL in the operator environment after the first verified shopper login. The application process needs no migration credential. Never publish the local GoTrue configuration.

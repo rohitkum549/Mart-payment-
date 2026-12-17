@@ -6,7 +6,7 @@ The single review branch is `feature/supabase-platform`, based on the merge of P
 
 | Work | Local result | Evidence |
 | --- | --- | --- |
-| Private schema | Applied, 12 tables with row-level security | [Migration](../../supabase/migrations/004_mart_management.sql), PostGIS in public and extensions tested locally |
+| Private schema | Applied, 12 tables with row-level security | [Migration](../../supabase/migrations/004_mart.sql), PostGIS in public and extensions tested locally |
 | Registration and role-specific login | Passed | Real GoTrue login, wrong role, stale email, disabled user, logout replay, first administrator |
 | Scoped staff actions | Passed | Assigned area, mart proposal and approval, revocation, separate product editor with version checks |
 | Kolkata directory and visit | Passed | Three fictional results within 5 km, far and imprecise locations denied |

@@ -9,21 +9,21 @@ const db = new pg.Client(connection(process.env.MART_MIGRATION_URL, process.env.
 await db.connect();
 try {
   await db.query('BEGIN');
-  await db.query('LOCK TABLE mart_management.profiles IN SHARE ROW EXCLUSIVE MODE');
+  await db.query('LOCK TABLE mart.profiles IN SHARE ROW EXCLUSIVE MODE');
   const {
     rows: [profile],
   } = await db.query(
     `
-    UPDATE mart_management.profiles p SET role='super_admin'
+    UPDATE mart.profiles p SET role='super_admin'
     FROM auth.users u WHERE p.id=u.id AND p.email=$1 AND lower(u.email)=p.email
       AND u.email_confirmed_at IS NOT NULL AND NOT p.disabled AND p.role='shopper'
-      AND NOT EXISTS (SELECT FROM mart_management.profiles WHERE role='super_admin')
+      AND NOT EXISTS (SELECT FROM mart.profiles WHERE role='super_admin')
     RETURNING p.id`,
     [email],
   );
   if (!profile) throw Error('A super admin already exists or the verified shopper was not found.');
   await db.query(
-    "INSERT INTO mart_management.audit(event,subject) VALUES('super_admin.bootstrap',$1)",
+    "INSERT INTO mart.audit(event,subject) VALUES('super_admin.bootstrap',$1)",
     [profile.id],
   );
   await db.query('COMMIT');

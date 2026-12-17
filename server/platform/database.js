@@ -27,7 +27,7 @@ export function database(env) {
     try {
       await db.query(readOnly ? 'BEGIN READ ONLY' : 'BEGIN');
       await db.query('SET LOCAL ROLE mart_api');
-      await db.query('SET LOCAL search_path = mart_management, extensions, public');
+      await db.query('SET LOCAL search_path = pg_catalog, mart, extensions, public, pg_temp');
       await db.query("SET LOCAL statement_timeout = '8s'");
       await db.query("SET LOCAL lock_timeout = '4s'");
       await db.query(
@@ -55,12 +55,12 @@ export function database(env) {
         rows: [login],
       } = await pool.query(`
         SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR pg_has_role(current_user,
-          (SELECT nspowner FROM pg_namespace WHERE nspname='mart_management'), 'MEMBER') AS unsafe
+          (SELECT nspowner FROM pg_namespace WHERE nspname='mart'), 'MEMBER') AS unsafe
         FROM pg_roles WHERE rolname = current_user`);
       if (!login || login.unsafe) throw Error('Use a restricted runtime database login.');
       await tx(null, (db) =>
         db.query(
-          'SELECT p.id FROM profiles p, pos_sync s, pos_events e, order_settlements r LIMIT 0',
+          'SELECT p.id FROM mart.profiles p, mart.pos_sync s, mart.pos_events e, mart.order_settlements r LIMIT 0',
         ),
       );
     },
