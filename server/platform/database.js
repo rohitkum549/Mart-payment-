@@ -2,7 +2,7 @@ import pg from 'pg';
 import { readFileSync } from 'node:fs';
 
 export function connection(url, caFile) {
-  if (!url) throw Error('Configure the PostgreSQL connection.');
+  if (!url || !URL.canParse(url)) throw Error('Configure the PostgreSQL connection.');
   const parsed = new URL(url);
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol) || parsed.search || parsed.hash)
     throw Error('Use a PostgreSQL URL with no query or fragment. Configure TLS via MART_CA_FILE.');
@@ -21,11 +21,11 @@ export function database(env) {
 
   // The API never runs application queries as the migration owner. Context is
   // transaction-local so a pooled connection cannot retain a previous identity.
-  async function tx(user, run) {
+  async function tx(user, run, { readOnly = false } = {}) {
     const db = await pool.connect();
     let discard = false;
     try {
-      await db.query('BEGIN');
+      await db.query(readOnly ? 'BEGIN READ ONLY' : 'BEGIN');
       await db.query('SET LOCAL ROLE mart_api');
       await db.query('SET LOCAL search_path = mart_management, extensions, public');
       await db.query("SET LOCAL statement_timeout = '8s'");
@@ -54,11 +54,15 @@ export function database(env) {
       const {
         rows: [login],
       } = await pool.query(`
-        SELECT rolsuper OR rolbypassrls OR pg_has_role(current_user,
+        SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR pg_has_role(current_user,
           (SELECT nspowner FROM pg_namespace WHERE nspname='mart_management'), 'MEMBER') AS unsafe
         FROM pg_roles WHERE rolname = current_user`);
       if (!login || login.unsafe) throw Error('Use a restricted runtime database login.');
-      await tx(null, (db) => db.query('SELECT id FROM profiles LIMIT 0'));
+      await tx(null, (db) =>
+        db.query(
+          'SELECT p.id FROM profiles p, pos_sync s, pos_events e, order_settlements r LIMIT 0',
+        ),
+      );
     },
     close: () => pool.end(),
   };
