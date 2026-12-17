@@ -93,6 +93,13 @@ async function reserve(db, ctx, user, { code, requestId, version, total, positio
     ],
   );
   requireThat(order, 409, 'Mart unavailable.');
+  // Keep the exact Route instruction sent to Razorpay even if staff later change the mapping.
+  if (account)
+    await db.query('INSERT INTO order_settlements(order_id,destination,amount) VALUES ($1,$2,$3)', [
+      order.id,
+      account,
+      order.total,
+    ]);
   await stock(db, order, true);
   await db.query('DELETE FROM cart_items WHERE user_id=$1 AND code=$2', [user.id, code]);
   await db.query('UPDATE carts SET version=version+1 WHERE user_id=$1 AND code=$2', [
