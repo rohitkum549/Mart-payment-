@@ -176,7 +176,7 @@ test('area admin proposes a branch and super admin approves it in the staff port
 
 test('Swagger UI publishes the authenticated platform routes', async ({ page }) => {
   await page.goto('/docs/');
-  await expect(page.locator('.opblock')).toHaveCount(19);
+  await expect(page.locator('.opblock')).toHaveCount(21);
 });
 
 test('catalogue QR labels add one pack and repeated offer scans only reprice it', async ({
