@@ -51,7 +51,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     volumes:
-      - ../deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SWIFTCART_CADDYFILE:-../deploy/Caddyfile}:/etc/caddy/Caddyfile:ro
       - certificates:/data
       - caddy-config:/config
 volumes:
