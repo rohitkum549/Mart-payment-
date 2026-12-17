@@ -26,6 +26,15 @@ export type Product = Pack & { revision?: string };
 export type Cart = { version: number; items: Line[]; total: number };
 export type Visit = { mart: Mart; products: Product[]; cart: Cart };
 export type ConsoleData = {
+  database?: {
+    schema: string;
+    local: boolean;
+    project: string | null;
+    tables: number;
+    rlsTables: number;
+    foreignKeys: number;
+    checkedAt: string;
+  };
   marts: Mart[];
   areas: string[];
   products: Product[];

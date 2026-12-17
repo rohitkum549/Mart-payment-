@@ -289,6 +289,18 @@ paths:
                   areas: { type: array, items: { type: string } }
                   products: { type: array, items: { $ref: '#/components/schemas/Product' } }
                   staff: { type: array, items: { $ref: '#/components/schemas/StaffMember' } }
+                  database:
+                    type: object
+                    description: Live PostgreSQL catalogue counts for super admins only. No credentials or internal hosts.
+                    required: [schema, local, project, tables, rlsTables, foreignKeys, checkedAt]
+                    properties:
+                      schema: { type: string }
+                      local: { type: boolean }
+                      project: { type: string, nullable: true }
+                      tables: { type: integer }
+                      rlsTables: { type: integer }
+                      foreignKeys: { type: integer }
+                      checkedAt: { type: string, format: date-time }
         default: { $ref: '#/components/responses/Error' }
   /marts:
     post:

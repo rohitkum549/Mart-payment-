@@ -58,3 +58,21 @@ test('partial or exposed schema stops upgrades instead of silently treating them
   tables.get('two').exposed = false;
   assert.equal(revisionPresent(example, tables), true);
 });
+
+test('database labels expose only the project reference, never connection details', async () => {
+  const { databaseTarget } = await import('../server/platform/schema.js');
+  const ref = 'abcdefghijklmnopqrst';
+  for (const url of [
+    'postgres://api:secret@db.' + ref + '.supabase.co/postgres',
+    'postgres://api.' + ref + ':secret@aws-1-example.pooler.supabase.com/postgres',
+  ])
+    assert.deepEqual(databaseTarget(url), { local: false, project: ref });
+  assert.deepEqual(databaseTarget('postgres://user:password@127.0.0.1/test'), {
+    local: true,
+    project: null,
+  });
+  assert.deepEqual(
+    databaseTarget('postgres://user:password@db.' + ref + '.supabase.co.example.org/test'),
+    { local: false, project: null },
+  );
+});
