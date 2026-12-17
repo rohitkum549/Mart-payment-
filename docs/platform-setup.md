@@ -1,6 +1,6 @@
 # Run the authenticated SwiftCart platform
 
-[Implementation and test report](../specs/004-supabase-platform/tasks.md) · [Data model and sequence diagrams](platform-architecture.md) · [OpenAPI](platform.openapi.yaml) · [Kolkata labels](kolkata-codes.pdf)
+[Verify database and deployment](mart-verification.md) · [Implementation and test report](../specs/004-supabase-platform/tasks.md) · [Data model and sequence diagrams](platform-architecture.md) · [OpenAPI](platform.openapi.yaml) · [Kolkata labels](kolkata-codes.pdf)
 
 ## Local setup
 
@@ -54,7 +54,7 @@ Use a separate non-production project for acceptance. Keep the SQLite pilot and 
 
 1. Configure Supabase email authentication, approved site URL, email confirmation and mail delivery. Keep `mart` outside exposed Data API schemas. Back up the project before applying migrations. Choose a database account with role, schema and PostGIS installation privileges.
 2. Provide an owner PostgreSQL URL in `MART_MIGRATION_URL` to the migration process only. Use a direct or session pool connection, a percent-encoded password and no URL query parameters. For a private CA set `MART_CA_FILE` to the Supabase database root certificate. Remote TLS certificates are verified.
-3. Run `npm run platform:migrate` or apply [the SQL migration](../supabase/migrations/004_mart.sql) once in the Supabase SQL editor. The script checks for an existing schema and leaves it unchanged. Inspect the migration history before reusing an existing schema. Do not apply the example seed to a production project.
+3. Run `npm run platform:migrate` or run the [single SQL installation](mart-verification.md#install-into-an-empty-mart-schema) in the Supabase SQL editor. The script installs missing revisions 004–006. It accepts a new or already-created empty `mart` schema. Do not apply the example seed to a production project.
 4. Create a dedicated database login with a securely generated password in your secret manager. Grant it membership of `mart_api` with permission to set that role. Example SQL for a new login follows. Set its password securely before connecting. Insert only areas you operate.
    ```sql
    create role swiftcart_runtime login noinherit nosuperuser nocreatedb nocreaterole nobypassrls;
@@ -69,7 +69,7 @@ Use a separate non-production project for acceptance. Keep the SQLite pilot and 
 
 - Use distinct environments and databases for demo, test and production. Sandbox needs `SWIFTCART_STAGE=sandbox`, `SWIFTCART_MODE=razorpay`, a test key in `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, a distinct `RAZORPAY_WEBHOOK_SECRET` and a JSON `SWIFTCART_ROUTE_ACCOUNTS` mapping each branch code to its approved linked account. Run `npm run merchant:check -- --platform` before acceptance. Production requires live keys and `SWIFTCART_STAGE=production`.
 - Configure signed POST notifications at `/api/webhooks/razorpay` for `payment.captured`, `refund.created`, `refund.processed` and `refund.failed`. No browser callback alone issues a bill. Enable `SWIFTCART_REFUNDS=1` only after confirming transfer reversals with the merchant. Review uncertain outcomes before retrying. A status check never submits another refund.
-- This version routes the full amount to the linked mart. Confirm the transfer and settlement separately with the provider. The pilot's SQLite commission, POS and reconciliation tools do not operate on these PostgreSQL records.
+- This version routes the full amount to the linked mart. Confirm the transfer and settlement separately with the provider. Use the [PostgreSQL POS bridge](platform-pos.md) and [reconciliation worker](platform-settlements.md). The SQLite commission settings remain separate.
 - Orders are scoped by provider key ID. Before rotation pause new orders, drain holds and reconcile paid bills, refund cases and settlement references. Preserve a backup and plan an audited migration for the same merchant before switching IDs. Switching IDs alone hides prior orders and prevents their automatic reconciliation. Never move test records into live scope.
 - Review privileged MFA, account recovery, data retention, monitoring, load testing and database recovery with the operator before broad rollout. This pilot has no guaranteed million-user capacity. See [capacity planning](platform-architecture.md#capacity-and-next-checks).
 
