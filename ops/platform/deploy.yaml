@@ -1,0 +1,59 @@
+# The authenticated platform uses external Supabase services. Only the edge
+# publishes host ports. No database migration credentials belong in this file.
+name: swiftcart-platform
+x-platform: &platform
+  image: ${SWIFTCART_IMAGE:-swiftcart:platform}
+  env_file:
+    - ${SWIFTCART_RUNTIME_ENV:?Choose a protected platform environment file}
+  environment:
+    NODE_ENV: production
+    SWIFTCART_STAGE: ${SWIFTCART_STAGE:?Select sandbox or production}
+    SWIFTCART_MODE: razorpay
+    SWIFTCART_BEHIND_PROXY: "1"
+    HOST: 0.0.0.0
+    PORT: "3000"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+services:
+  verify:
+    <<: *platform
+    command: [node, server/platform/preflight.js]
+    healthcheck: {disable: true}
+  app:
+    <<: *platform
+    build: ../..
+    command: [node, server/platform/index.js]
+    depends_on:
+      verify: {condition: service_completed_successfully}
+    restart: unless-stopped
+    stop_grace_period: 30s
+  worker:
+    <<: *platform
+    command: [node, server/platform/reconcile.js, --watch]
+    depends_on:
+      app: {condition: service_healthy}
+    healthcheck: {disable: true}
+    restart: unless-stopped
+  edge:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    depends_on:
+      app: {condition: service_healthy}
+    environment:
+      SWIFTCART_DOMAIN: ${SWIFTCART_DOMAIN:?Set the public DNS name}
+    ports:
+      - "${SWIFTCART_HTTP_BIND:-80}:9080"
+      - "${SWIFTCART_HTTPS_BIND:-443}:9443"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ../deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+volumes:
+  certificates:
+  caddy-config:
