@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   BadgeCheck,
+  Database,
   CheckCircle2,
   LogOut,
   Package,
@@ -61,6 +62,36 @@ function Summary({ user, data }: { user: User; data: Workspace }) {
   );
 }
 
+function Connection({ info }: { info: NonNullable<ConsoleData['database']> }) {
+  const target = info.project
+    ? 'Supabase · ' + info.project
+    : info.local
+      ? 'Local PostgreSQL'
+      : 'PostgreSQL';
+  return (
+    <aside className="desk-database" aria-label="Database connection">
+      <Database aria-hidden="true" size={22} />
+      <div>
+        <strong>{target}</strong>
+        <span>
+          Schema <code>{info.schema}</code> · {info.tables} tables · {info.foreignKeys} foreign keys
+        </span>
+      </div>
+      <div>
+        <strong>
+          Row security on {info.rlsTables} of {info.tables} tables
+        </strong>
+        <span>
+          Checked{' '}
+          <time dateTime={info.checkedAt}>
+            {new Date(info.checkedAt).toLocaleTimeString('en-IN')}
+          </time>
+        </span>
+      </div>
+    </aside>
+  );
+}
+
 function WorkspaceView({ user }: { user: User }) {
   const [tab, setTab] = useState<'marts' | 'second'>('marts');
   const [snapshot, setSnapshot] = useState<Workspace>();
@@ -113,6 +144,7 @@ function WorkspaceView({ user }: { user: User }) {
       ) : (
         <>
           <Summary user={user} data={snapshot} />
+          {snapshot.database && <Connection info={snapshot.database} />}
           <section className="desk-panel">
             <div className="between desk-nav">
               {catalogue ? (

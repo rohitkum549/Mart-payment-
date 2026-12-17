@@ -1,0 +1,16 @@
+app_table,installed,rls,policies,foreign_keys
+mart.areas,t,t,2,
+mart.audit,t,t,3,FOREIGN KEY (actor) REFERENCES mart.profiles(id)
+mart.cart_items,t,t,2,"FOREIGN KEY (code, barcode) REFERENCES mart.products(code, barcode) | FOREIGN KEY (user_id, code) REFERENCES mart.carts(user_id, code) ON DELETE CASCADE"
+mart.carts,t,t,2,FOREIGN KEY (code) REFERENCES mart.marts(code) | FOREIGN KEY (user_id) REFERENCES mart.profiles(id) ON DELETE CASCADE
+mart.login_limits,t,t,1,
+mart.marts,t,t,4,FOREIGN KEY (area) REFERENCES mart.areas(name) | FOREIGN KEY (proposed_by) REFERENCES mart.profiles(id)
+mart.orders,t,t,3,FOREIGN KEY (code) REFERENCES mart.marts(code) | FOREIGN KEY (user_id) REFERENCES mart.profiles(id)
+mart.order_settlements,t,t,1,FOREIGN KEY (order_id) REFERENCES mart.orders(id)
+mart.portal_sessions,t,t,1,FOREIGN KEY (user_id) REFERENCES mart.profiles(id) ON DELETE CASCADE
+mart.pos_events,t,t,1,FOREIGN KEY (code) REFERENCES mart.pos_sync(code) | FOREIGN KEY (order_id) REFERENCES mart.orders(id)
+mart.pos_sync,t,t,1,FOREIGN KEY (code) REFERENCES mart.marts(code)
+mart.products,t,t,3,FOREIGN KEY (code) REFERENCES mart.marts(code)
+mart.profiles,t,t,3,FOREIGN KEY (area) REFERENCES mart.areas(name) | FOREIGN KEY (code) REFERENCES mart.marts(code) | FOREIGN KEY (id) REFERENCES auth.users(id)
+mart.returns,t,t,2,FOREIGN KEY (order_id) REFERENCES mart.orders(id) | FOREIGN KEY (reviewed_by) REFERENCES mart.profiles(id)
+mart.visits,t,t,2,FOREIGN KEY (code) REFERENCES mart.marts(code) | FOREIGN KEY (user_id) REFERENCES mart.profiles(id) ON DELETE CASCADE

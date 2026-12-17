@@ -34,6 +34,7 @@ import Checkout, { Bills } from '../Checkout';
 import Scanner from '../Scanner';
 import { money, position } from '../shared';
 import './shopper-store.css';
+import PhoneCheck, { PhoneCheckLink } from './PhoneCheck';
 
 type ShopperProps = { user: User; demo: boolean; onLogout: () => void };
 type ScannerMode = 'entrance' | 'scan' | 'manual';
@@ -212,7 +213,9 @@ export default function Shopper({ user, demo, onLogout }: ShopperProps) {
           {status}
         </div>
       )}
-      {inBills ? (
+      {page === '#device' ? (
+        <PhoneCheck initialMarts={marts} current={visit?.mart} />
+      ) : inBills ? (
         page === '#bills' && bills ? (
           <Bills orders={bills} signedInOnly />
         ) : viewed ? (
@@ -326,6 +329,7 @@ function Nearby({ marts, busy, discover, enter, scan }: NearbyProps) {
           <MapPin size={84} strokeWidth={1.5} />
         </div>
       </section>
+      <PhoneCheckLink />
       {marts ? (
         <section>
           <div className="between section-title">
@@ -473,6 +477,7 @@ function Storefront({
               Enter barcode
             </button>
           </div>
+          <PhoneCheckLink />
           <img src="/groceries.webp" alt="" />
         </section>
         <section className="panel cart">

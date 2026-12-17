@@ -11,7 +11,9 @@ npm run platform:local
 
 Open [SwiftCart](http://127.0.0.1:3000/) and create a shopper account. The local platform uses Supabase Auth, PostgreSQL and PostGIS with fictional marts and simulated payments. For FreshMart set a development GPS fix of 22.5726, 88.3639. See [onboarding and hosted setup](docs/platform-setup.md) for the first super admin and staff assignments.
 
-[Verification report and screenshots](specs/004-supabase-platform/tasks.md) · [Architecture and sequences](docs/platform-architecture.md) · [19-operation OpenAPI contract](docs/platform.openapi.yaml) · [Kolkata practice labels](docs/kolkata-codes.pdf)
+[Verification report and screenshots](specs/004-supabase-platform/tasks.md) · [Architecture and sequences](docs/platform-architecture.md) · [21-operation OpenAPI contract](docs/platform.openapi.yaml) · [Kolkata practice labels](docs/kolkata-codes.pdf)
+
+[Verify the mart schema and login](docs/mart-verification.md) · [Phone test](docs/platform-device.md) · [POS setup](docs/platform-pos.md) · [Settlement checks](docs/platform-settlements.md)
 
 ## Earlier SQLite pilot
 

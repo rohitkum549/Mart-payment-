@@ -115,7 +115,7 @@ async function checkout(t, { failSetup = false } = {}) {
   };
   async function checkStock(delta) {
     const { rows } = await owner.query(
-      'SELECT stock FROM mart_management.products WHERE code=$1 AND barcode=$2',
+      'SELECT stock FROM mart.products WHERE code=$1 AND barcode=$2',
       [code, scan],
     );
     assert.equal(rows[0].stock, initialStock + delta);

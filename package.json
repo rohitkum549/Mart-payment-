@@ -32,7 +32,11 @@
     "platform:migrate": "node scripts/platform-migrate.js",
     "platform:local": "bash scripts/platform-local.sh",
     "test:platform": "bash scripts/platform-tests.sh",
-    "platform:bootstrap": "node scripts/platform-bootstrap.js"
+    "platform:bootstrap": "node scripts/platform-bootstrap.js",
+    "platform:check": "node server/platform/preflight.js",
+    "platform:reconcile": "node server/platform/reconcile.js",
+    "test:platform:deploy": "bash scripts/platform-rehearse.sh",
+    "platform:sql": "node scripts/platform-sql.js"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

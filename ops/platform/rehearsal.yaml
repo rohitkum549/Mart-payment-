@@ -1,0 +1,41 @@
+# Test-only overlay. Certs and database are ephemeral. Supply this file last.
+x-certificate: &certificate
+  volumes:
+    - ${TEST_CERT_DIR:?}/server.crt:/cert/server.crt:ro
+  environment:
+    NODE_EXTRA_CA_CERTS: /cert/server.crt
+    MART_CA_FILE: /cert/server.crt
+services:
+  postgres:
+    volumes:
+      - ${TEST_CERT_DIR:?}:/cert:ro
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        cp /cert/server.key /tmp/pg.key
+        chmod 600 /tmp/pg.key
+        chown postgres:postgres /tmp/pg.key
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/cert/server.crt -c ssl_key_file=/tmp/pg.key
+  gateway:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    volumes:
+      - ${TEST_CERT_DIR:?}:/cert:ro
+    configs:
+      - source: auth-proxy
+        target: /etc/caddy/Caddyfile
+  app: *certificate
+  verify: *certificate
+  worker: *certificate
+configs:
+  auth-proxy:
+    content: |
+      https://gateway {
+        tls /cert/server.crt /cert/server.key
+        handle_path /auth/v1/* {
+          reverse_proxy auth:9999 {
+            transport http {
+              network_proxy none
+            }
+          }
+        }
+      }

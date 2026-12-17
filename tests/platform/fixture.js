@@ -17,7 +17,7 @@ export function ownerPool() {
 export async function grant(owner, id, role, scope) {
   const area = role === 'admin' ? (scope ?? 'Kolkata') : null;
   const code = ['catalogue', 'exit'].includes(role) ? (scope ?? 'KOL1') : null;
-  await owner.query('UPDATE mart_management.profiles SET role=$2,area=$3,code=$4 WHERE id=$1', [
+  await owner.query('UPDATE mart.profiles SET role=$2,area=$3,code=$4 WHERE id=$1', [
     id,
     role,
     area,

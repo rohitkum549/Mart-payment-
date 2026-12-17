@@ -171,12 +171,16 @@ test('area admin proposes a branch and super admin approves it in the staff port
   await record.getByRole('button', { name: /Review/ }).click();
   await button(page, 'Activate mart').click();
   await expect(record).toContainText('active');
+  const connection = page.getByRole('complementary', { name: 'Database connection' });
+  await expect(connection).toContainText('Local PostgreSQL');
+  await expect(connection).toContainText('Schema mart · 15 tables · 22 foreign keys');
+  await expect(connection).toContainText('Row security on 15 of 15 tables');
   await snapshot(page, 'super-admin');
 });
 
 test('Swagger UI publishes the authenticated platform routes', async ({ page }) => {
   await page.goto('/docs/');
-  await expect(page.locator('.opblock')).toHaveCount(19);
+  await expect(page.locator('.opblock')).toHaveCount(21);
 });
 
 test('catalogue QR labels add one pack and repeated offer scans only reprice it', async ({

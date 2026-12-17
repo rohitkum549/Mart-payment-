@@ -19,6 +19,7 @@ tags:
   - name: Orders
   - name: Staff
   - name: Payments
+  - name: Retailer
 security:
   - session: []
 
@@ -288,6 +289,18 @@ paths:
                   areas: { type: array, items: { type: string } }
                   products: { type: array, items: { $ref: '#/components/schemas/Product' } }
                   staff: { type: array, items: { $ref: '#/components/schemas/StaffMember' } }
+                  database:
+                    type: object
+                    description: Live PostgreSQL catalogue counts for super admins only. No credentials or internal hosts.
+                    required: [schema, local, project, tables, rlsTables, foreignKeys, checkedAt]
+                    properties:
+                      schema: { type: string }
+                      local: { type: boolean }
+                      project: { type: string, nullable: true }
+                      tables: { type: integer }
+                      rlsTables: { type: integer }
+                      foreignKeys: { type: integer }
+                      checkedAt: { type: string, format: date-time }
         default: { $ref: '#/components/responses/Error' }
   /marts:
     post:
@@ -443,8 +456,79 @@ paths:
         '200': { $ref: '#/components/responses/Ok' }
         default: { $ref: '#/components/responses/Error' }
 
+  /pos/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { $ref: '#/components/schemas/Code' } }
+    get:
+      operationId: posFeed
+      tags: [Retailer]
+      summary: Pull captured sales and confirmed full returns for one branch
+      description: |
+        Save events and next atomically. Use next as the following after cursor.
+        Fetch all pages before recording stock. Cursors can have gaps.
+        The feed begins at migration 005 and excludes legacy orders and late captures.
+      security: [{ retailer: [] }]
+      parameters:
+        - { name: after, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Up to 100 events in cursor order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosFeed' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: posSync
+      tags: [Retailer]
+      summary: Replace the specified product records and subtract outstanding reservations
+      description: |
+        Send complete pack records for the active branch. The request limit is 64 KiB.
+        Use the last applied cursor and the next revision. A repeat of the last accepted
+        batch leaves stock unchanged. On HTTP 409, pull new events and recount.
+      security: [{ retailer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, through, products]
+              properties:
+                code: { $ref: '#/components/schemas/Code' }
+                revision: { type: integer, minimum: 1 }
+                through: { type: integer, minimum: 0 }
+                products:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    allOf:
+                      - { $ref: '#/components/schemas/Product' }
+                      - type: object
+                        required: [stock]
+                        properties:
+                          stock: { type: integer, minimum: 0, maximum: 10000000, description: On-hand packs before subtracting active holds }
+      responses:
+        '200':
+          description: Batch committed or safely replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, revision, replayed]
+                properties:
+                  code: { $ref: '#/components/schemas/Code' }
+                  revision: { type: integer, minimum: 1 }
+                  replayed: { type: boolean }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
+    retailer:
+      type: http
+      scheme: bearer
+      description: Independent random retailer key for the selected branch. A staff login cannot authorize a POS call.
     session:
       type: apiKey
       in: cookie
@@ -517,6 +601,36 @@ components:
           schema: { $ref: '#/components/schemas/Order' }
 
   schemas:
+    PosFeed:
+      type: object
+      required: [code, revision, next, more, events]
+      properties:
+        code: { $ref: '#/components/schemas/Code' }
+        revision: { type: integer, minimum: 0 }
+        next: { type: integer, minimum: 0 }
+        more: { type: boolean }
+        events:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [cursor, kind, orderId, createdAt, total, items]
+            properties:
+              cursor: { type: integer, minimum: 1 }
+              kind: { type: string, enum: [sale, return] }
+              orderId: { type: string, format: uuid }
+              createdAt: { type: string, format: date-time }
+              total: { type: integer, minimum: 1, description: Positive amount in paise for either direction }
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [barcode, quantity, price]
+                  properties:
+                    barcode: { $ref: '#/components/schemas/Barcode' }
+                    quantity: { type: integer, minimum: 1 }
+                    price: { type: integer, minimum: 1 }
+                    offerCode: { type: string }
     Role:
       type: string
       enum: [shopper, admin, super_admin, catalogue, exit]

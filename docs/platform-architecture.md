@@ -2,7 +2,7 @@
 
 The browser sends a scan and the latest cart version. The server identifies the shopper, checks their visit and prices the pack against the selected mart. A verified payment creates a single-use exit pass. A return request invalidates that pass before a reviewer can act.
 
-The [OpenAPI contract](platform.openapi.yaml) covers 19 operations under `/api`. The local platform server serves Swagger UI at `/docs/` and the contract at `/openapi.yaml`. Run `node --test tests/platform-contract.test.js` after changing a route. The test compares Express registrations and documented paths, then checks access requirements and response shapes. Behavioural tests still need the database and Auth service.
+The [OpenAPI contract](platform.openapi.yaml) covers 21 operations under `/api`. The local platform server serves Swagger UI at `/docs/` and the contract at `/openapi.yaml`. Run `node --test tests/platform-contract.test.js` after changing a route. The test compares Express registrations and documented paths, then checks access requirements and response shapes. Behavioural tests still need the database and Auth service.
 
 ## Service boundaries
 
@@ -13,13 +13,15 @@ The [OpenAPI contract](platform.openapi.yaml) covers 19 operations under `/api`.
 | `database.js` | PostgreSQL connection pool, transaction-local role and identity, commit or rollback | Restricted PostgreSQL login |
 | `stores.js`, `cart.js` and `admin.js` | Discovery, visits, price checks, staff assignment and catalogue updates | PostgreSQL and PostGIS |
 | `orders.js`, `order-state.js` and `returns.js` | Inventory holds, payment verification, exit and return transitions | PostgreSQL and the adapter in `server/payments.js` |
+| `pos.js` and `server/retailer.js` | Branch-scoped POS feed, replay-safe inventory and reservation checks | [Retailer bridge](platform-pos.md) |
+| `settlements.js` and `reconcile.js` | Compare frozen transfer details to current provider reports | [Razorpay Route](platform-settlements.md) |
 | `server/platform/index.js` | Startup checks, local docs, optional UI hosting, health endpoint and expired reservation sweep | PostgreSQL |
 
 The platform uses the Supabase project for Auth and PostgreSQL. It has its own server entry point and data model. Existing SQLite pilot accounts, sessions and receipts are separate. No implicit fallback or data migration occurs.
 
 ## Data ownership
 
-The [migration](../supabase/migrations/004_mart_management.sql) creates the private `mart_management` schema. Supabase owns `auth.users`. The other tables in this diagram belong to the application. Keep `mart_management` out of the Supabase Data API's exposed schemas.
+The [migrations](../supabase/migrations) install 15 tables in the dedicated `mart` schema. Use the [verification guide](mart-verification.md) to confirm the database, access and foreign keys. Supabase owns `auth.users`. The other tables in this diagram belong to the application. Keep `mart` out of the Supabase Data API's exposed schemas.
 
 ```mermaid
 erDiagram
@@ -41,6 +43,10 @@ erDiagram
     ORDERS ||--o| RETURNS : has_case
     PROFILES o|--o{ RETURNS : reviews
     PROFILES o|--o{ AUDIT : acts
+    MARTS ||--o| POS_SYNC : tracks
+    POS_SYNC ||--o{ POS_EVENTS : streams
+    ORDERS ||--o{ POS_EVENTS : emits
+    ORDERS ||--o| ORDER_SETTLEMENTS : routes
     LOGIN_LIMITS {
         text key PK
         int attempts

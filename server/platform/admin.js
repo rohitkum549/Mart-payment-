@@ -1,4 +1,5 @@
 import { branch, product, requireThat, storeCode, text } from '../validation.js';
+import { databaseEvidence } from './schema.js';
 import { authorize } from './access.js';
 
 async function audit(db, user, event, subject) {
@@ -9,7 +10,7 @@ async function audit(db, user, event, subject) {
   ]);
 }
 
-async function consoleData(db, user) {
+async function consoleData(db, user, target) {
   const data = { marts: [], areas: [], products: [], staff: [] };
   const superAdmin = user.role === 'super_admin';
   const byArea = user.role === 'admin';
@@ -20,6 +21,7 @@ async function consoleData(db, user) {
   );
   data.marts = marts.rows;
   if (superAdmin) {
+    data.database = await databaseEvidence(db, target);
     const areas = await db.query('SELECT name FROM areas ORDER BY name');
     data.areas = areas.rows.map((row) => row.name);
     const staff = await db.query(
@@ -175,7 +177,11 @@ async function writeProduct(db, user, barcode, input) {
 export function registerAdmin(app, ctx) {
   app.get('/api/console', async (req, res) => {
     const user = authorize(req, 'super_admin', 'admin', 'catalogue', 'exit');
-    res.json(await ctx.tx(user, (db) => consoleData(db, user)));
+    res.json(
+      await ctx.tx(user, (db) =>
+        consoleData(db, user, ctx.target ?? { local: false, project: null }),
+      ),
+    );
   });
   app.post('/api/marts', async (req, res) => {
     const user = authorize(req, 'admin');
