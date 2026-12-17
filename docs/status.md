@@ -1,5 +1,7 @@
 # SwiftCart progress report
 
+See the [authenticated platform report](../specs/004-supabase-platform/tasks.md) for Supabase, the Kolkata workflow and current acceptance status. The sections below track the earlier SQLite pilot.
+
 **17 December 2026 · Ready for a local demonstration.** Seven of the eight [planned milestones](plan.md) have been implemented for the demo. The remaining milestone covers a real store pilot. It includes several independent decisions, so the milestone count cannot predict launch readiness or the time left.
 
 ## Store pilot update

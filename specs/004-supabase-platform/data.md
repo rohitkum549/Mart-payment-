@@ -1,8 +1,23 @@
 # Database contract
 
-Private mart_management schema, all tables RLS enabled. Supabase auth.users(id uuid) is the identity source. PostGIS extensions schema, functions via search_path. Runtime SET LOCAL ROLE mart_api (non-owner NOLOGIN NOBYPASSRLS), set_config('app.user_id',id,true) and 'app.role' = active portal role. System transactions use empty id, 'system'. SQL policies must check staff assignment against profiles, never take scope from the client. System used for identity and order transitions only. RLS supports read of own orders, admin area returns and own shopper carts. Store queries run as user. SQL file supabase/migrations/004_mart_management.sql and optional non-production sample data supabase/seed.sql. Migrations run with owner permissions.
+The [migration](../../supabase/migrations/004_mart_management.sql) defines the schema, constraints, indexes, triggers and row-level policies. The [relationship diagram](../../docs/platform-architecture.md) shows the cardinalities.
 
-- profiles(id uuid PK, email text unique lowercase, role text default 'shopper', area text nullable, code text nullable, disabled boolean default false). Staff assignment recorded by updating profile. areas(name text PK). marts(code text PK,name,address,area FK,latitude,longitude,radius int,location geography generated from coordinates,status pending|active|suspended|rejected,proposed_by uuid nullable). Geographic GiST index. Seed Kolkata area, mart KOL1 centred 22.5726,88.3639 radius 150 plus KOL2 KOL3 within 5km, second area Howrah. KOL1 and KOL2 use server/seed.js products and paise, different prices.
-- products(code,barcode,name,pack,category,price int,stock int,active boolean,image int nullable,offer jsonb nullable {code,price,expiresAt},PK(code,barcode)). visits(user_id uuid PK,code,expires_at timestamptz). carts(user_id uuid,code,version int default 0,PK(user_id,code)). cart_items(user_id,code,barcode,quantity int,offer_code text nullable,PK(user_id,code,barcode)) with composite FKs to products and carts.
-- orders(id uuid PK,user_id uuid,code,request_id uuid,cart_version int,total int,items jsonb frozen Line[],status text per shared/client.ts,created_at timestamptz default now(),expires_at timestamptz,paid_at timestamptz nullable,exited_at timestamptz nullable,token text unique nullable,provider_order_id text unique nullable,payment_id text unique nullable,key_id text nullable,demo boolean,store_name text,address text,unique(user_id,request_id)). returns(order_id uuid PK,reason text,decision text nullable,reviewed_by uuid nullable,refund_id text unique nullable,created_at timestamptz default now()). Status comes from orders.
-- audit(id generated,actor uuid nullable,event text,subject text,created_at timestamptz default now()). login_limits(key text PK, attempts int, resets_at timestamptz). System only for login_limits. Staff and system may insert audit for their own actions.
+| Entity | Key and scope | Invariant |
+| --- | --- | --- |
+| `auth.users` | Supabase-managed UUID | The identity and confirmed email are verified at sign-in |
+| `profiles` | UUID references Auth | One shopper identity with at most one optional staff assignment |
+| `portal_sessions` | SHA-256 digest | A single active portal per session. Reassignment revokes staff sessions |
+| `login_limits` | Hashed address or email | Failed and successful attempts share a ten-minute window per key |
+| `areas` | Name | A trusted operator provisions the areas available for admin assignment |
+| `marts` | Branch code | One area, generated geographic point, radius, approval status and optional proposer |
+| `products` | Branch and barcode | Price in paise, stock, optional store-specific promotion and active status |
+| `visits` | Shopper UUID | One current branch and expiry per shopper |
+| `carts` | Shopper and branch | Monotonic revision prevents conflicting scans and edits |
+| `cart_items` | Shopper, branch and barcode | Composite foreign keys to the cart and store product. Frozen unit price and offer are checked at checkout |
+| `orders` | UUID | Unique shopper request ID, immutable item snapshot, payment and gate references, timestamps for expiry and one stock release |
+| `returns` | Order UUID | One case, reason, reviewer, decision, external hold flag and unique refund reference |
+| `audit` | Generated ID | Actor, event, subject and time for privileged actions. Never put credentials or QR contents here |
+
+Application tables live in `mart_management`. All 12 use row-level security. No browser role receives direct grants. The server sets the non-owner role `mart_api` and transaction-local identity and portal context. System transactions handle authentication and order transitions with explicit caller checks in the payment engine. No transaction context survives release of a pooled connection.
+
+Use the [seed](../../supabase/seed.sql) only with disposable or development data. The migration supports an existing PostGIS extension in public or extensions. It installs the extension in extensions when missing. The API issues indexed geographic searches and holds product locks in barcode order at checkout.

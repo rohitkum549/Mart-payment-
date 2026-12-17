@@ -1,5 +1,22 @@
 # SwiftCart
 
+## Authenticated platform with Supabase
+
+Start here for customer registration, separate staff logins, nearby Kolkata marts, account-specific carts, barcode and QR scanning, payment, exit checks and return review. Use Node 24.11+, Bash and Docker Compose v2.
+
+```sh
+npm ci
+npm run platform:local
+```
+
+Open [SwiftCart](http://127.0.0.1:3000/) and create a shopper account. The local platform uses Supabase Auth, PostgreSQL and PostGIS with fictional marts and simulated payments. For FreshMart set a development GPS fix of 22.5726, 88.3639. See [onboarding and hosted setup](docs/platform-setup.md) for the first super admin and staff assignments.
+
+[Verification report and screenshots](specs/004-supabase-platform/tasks.md) · [Architecture and sequences](docs/platform-architecture.md) · [19-operation OpenAPI contract](docs/platform.openapi.yaml) · [Kolkata practice labels](docs/kolkata-codes.pdf)
+
+## Earlier SQLite pilot
+
+The following instructions and `npm start` refer to the earlier SQLite pilot. It uses separate accounts, storage, roles and API routes. Keep it isolated from the authenticated platform.
+
 A mobile web self-checkout for Indian grocery stores. Join an enrolled branch, scan packaged items, review the store’s prices, pay by UPI and show one digital bill to an exit checker. Shoppers sign in to keep bills across devices. The local demo also allows guests. The storefront, staff portal, API, database and documentation live in this repository.
 
 **Start with demo mode.** The two example stores and their prices are fictional. Simulated payments move no money. Real retailers must supply their own catalogue and complete merchant onboarding before processing payments.
