@@ -2,19 +2,23 @@
 
 The single review branch is `feature/supabase-platform`, based on the merge of PR #2. The platform is an authenticated web application with a dedicated Express API, Supabase Auth and PostgreSQL.
 
-[Setup and field checklist](../../docs/platform-setup.md) · [API contract](../../docs/platform.openapi.yaml) · [Architecture and diagrams](../../docs/platform-architecture.md) · [Printable test codes](../../docs/kolkata-codes.pdf)
+[Check the mart schema and login](../../docs/mart-verification.md) · [Setup and field checklist](../../docs/platform-setup.md) · [API contract](../../docs/platform.openapi.yaml) · [Architecture and diagrams](../../docs/platform-architecture.md) · [Printable test codes](../../docs/kolkata-codes.pdf)
 
 | Work | Local result | Evidence |
 | --- | --- | --- |
-| Private schema | Applied, 12 tables with row-level security | [Migration](../../supabase/migrations/004_mart.sql), PostGIS in public and extensions tested locally |
-| Registration and role-specific login | Passed | Real GoTrue login, wrong role, stale email, disabled user, logout replay, first administrator |
+| Private schema | 15 tables with RLS, 22 foreign keys, 31 policies | [SQL verification query](../../supabase/verify.sql) and [local inventory](../../docs/screens/platform/local-mart-inventory.csv) |
+| Registration and role-specific login | Passed | Real GoTrue registration, wrong role, stale email, disabled user, first administrator, shopper and staff logout across tabs, blocked session replay |
 | Scoped staff actions | Passed | Assigned area, mart proposal and approval, revocation, separate product editor with version checks |
 | Kolkata directory and visit | Passed | Three fictional results within 5 km, far and imprecise locations denied |
 | Camera and saved carts | Passed | EANs, item QR, offer QR, three shoppers, concurrent cart edits and sign-in recovery |
 | Checkout and exit | Passed | Frozen prices, one retry-safe order, verified payment, gate QR and replay rejection |
 | Refunds | Passed with simulated provider | Approve, decline, late payment, stock release, competing exit and refund, uncertain submission |
 | Responsive screens | Passed in Chromium | Mobile shopper and staff, desktop shopping and review |
-| Swagger | Passed | OpenAPI validation and matching Express routes for all 19 operations |
+| Database evidence | Passed | Super-admin panel reads the current schema, foreign keys and RLS counts from PostgreSQL |
+| Android field screen | Passed in emulation | Camera-only scans, rejected permissions, GPS uncertainty and export without positions or scanned values |
+| POS | Passed locally | Sales and returns feed, concurrent capture ordering, stock holds, stale uploads and retries |
+| Settlement reconciliation | Passed with simulated HTTP | Frozen destination and amount, held or reversed transfers, stale and failed reads |
+| Swagger | Passed | OpenAPI validation and matching Express routes for all 21 operations |
 
 ## Screens from local browser tests
 
@@ -24,19 +28,21 @@ The single review branch is `feature/supabase-platform`, based on the merge of P
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |
-| Node unit, server and contract tests | 48 | 0 |
+| Node unit, server and contract tests | 52 | 0 |
 | Existing pilot browser regressions | 19 | 0 |
-| New PostGIS, GoTrue and payment integrations | 10 | 0 |
-| New platform browser journeys | 5 | 0 |
-| **Total** | **82** | **0** |
+| PostGIS, GoTrue, payment, inventory and settlement integrations | 18 | 0 |
+| Platform browser journeys | 10 | 0 |
+| **Total** | **99** | **0** |
 
-The container was built with an offline npm cache mount after a direct Docker dependency fetch stalled. The non-root platform service served the client, health endpoint and unauthenticated session against the local database.
+The release checks ran with `npm run verify` and `npm run test:platform`. The local platform tests started with an empty, pre-created `mart` schema. The migration runner completed twice without duplicating data. A separate fresh installation using the SQL editor bundle confirmed the expected relationships and rejected an attempt to install over populated tables.
+
+**Additional HTTPS rehearsal passed.** The image used cached npm packages. `npm run test:platform:deploy` verified local TLS connections to PostgreSQL and GoTrue, secure cookies, the non-root API, worker startup, authenticated retailer inventory import, replay protection and session persistence after an application restart. The merchant read checks used controlled provider responses. This rehearsal is separate from the 99 automated tests.
 
 ## Remaining external acceptance
 
 | Gate | Evidence still needed |
 | --- | --- |
-| Hosted Supabase | Project access with migration permission, runtime login, publishable key, email confirmation and access checks on the target |
+| Hosted Supabase | The hosted mart schema was not modified. Connector migration access, runtime login, publishable key, email confirmation and checks in the target project are pending |
 | Physical Android | Camera on real packaging, store lighting, permissions, GPS uncertainty, weak connectivity and device handoff |
 | Merchant | Authorised Razorpay test and live checks, actual UPI capture, linked-account settlement and refund reversal |
 | Retailer and deployment | Retailer catalogue and POS reconciliation, HTTPS host, monitoring, restore rehearsal, tax invoice approval and sign-off |

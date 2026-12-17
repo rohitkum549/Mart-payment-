@@ -12,6 +12,6 @@ Use a dedicated API entry point and Vite mode so the SQLite pilot, field rehears
 
 ## Implementation references
 
-- The [client types](../../shared/platform.ts) and [OpenAPI contract](../../docs/platform.openapi.yaml) define request and response fields for all 19 operations.
+- The [client types](../../shared/platform.ts) and [OpenAPI contract](../../docs/platform.openapi.yaml) define request and response fields for all 21 operations.
 - The [database contract](data.md) records ownership, keys and access boundaries. The [architecture](../../docs/platform-architecture.md) describes identity, store operations, payment verification, exit checks and returns.
 - The [task report](tasks.md) lists acceptance results, screen examples and the external checks required before rollout.
