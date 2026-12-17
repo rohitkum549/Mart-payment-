@@ -20,6 +20,39 @@ const orderInput = (cart) => ({
   position,
 });
 
+test('only the first verified shopper can bootstrap, and an outdated email cannot receive staff grants', async (t) => {
+  const { register, owner } = await fixture(t);
+  const first = await register(),
+    second = await register();
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const promote = (agent) =>
+    promisify(execFile)(process.execPath, ['scripts/platform-bootstrap.js', agent.identity.email]);
+  // Isolate the bootstrap test in this suite's fresh stack before any super admin is assigned.
+  const existing = await owner.query(
+    "select id from mart_management.profiles where role='super_admin'",
+  );
+  if (!existing.rowCount) await promote(first);
+  await assert.rejects(promote(second), /super admin already exists/);
+  const root = await register('super_admin');
+  await owner.query('UPDATE auth.users SET email=$2 WHERE id=$1', [
+    second.identity.id,
+    randomUUID() + '@example.org',
+  ]);
+  await root
+    .put('/api/staff')
+    .send({ email: second.identity.email, role: 'admin', area: 'Kolkata' })
+    .expect(403);
+  assert.equal(
+    (
+      await owner.query('SELECT role FROM mart_management.profiles WHERE id=$1', [
+        second.identity.id,
+      ])
+    ).rows[0].role,
+    'shopper',
+  );
+});
+
 test('GoTrue authenticates the requested portal, ignores forged grants and revokes sessions', async (t) => {
   const { app, register, tx } = await fixture(t);
   await request(app).post('/api/visit').send({ position, code: 'KOL1' }).expect(401);
