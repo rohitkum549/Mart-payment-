@@ -21,7 +21,8 @@
     "dev:staff": "vite --mode staff",
     "build:shop": "tsc --noEmit && vite build --mode shop",
     "build:staff": "tsc --noEmit && vite build --mode staff",
-    "build:clients": "tsc --noEmit && vite build --mode shop && vite build --mode staff"
+    "build:clients": "tsc --noEmit && vite build --mode shop && vite build --mode staff",
+    "merchant:check": "node server/verify-merchant.js"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

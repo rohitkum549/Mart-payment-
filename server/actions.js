@@ -72,6 +72,72 @@ function decide(db, order, action, reason, actor) {
   audit(db, actor, next, id);
 }
 
+// HTTP decisions, verified callbacks and the read-only worker converge here.
+// A later stale response must never reopen a completed refund or double-restock.
+export function finishRefund(db, id, result, actor) {
+  return transaction(db, () => {
+    const current = terms(db, id);
+    if (!current || !['processing', 'review'].includes(current.state)) return current?.state;
+    if (db.prepare('SELECT 1 FROM refund_exceptions WHERE orderId=?').get(id)) return 'review';
+    const matches = result && (!current.refundId || current.refundId === result.id);
+    const state = !matches
+      ? 'review'
+      : result.status === 'processed'
+        ? 'refunded'
+        : result.status === 'pending'
+          ? 'processing'
+          : 'review';
+    if (state === 'refunded') {
+      release(db, id);
+      postSale(db, id, 'return');
+    }
+    const refundId = matches ? result.id : null;
+    if (current.state !== state || (refundId && !current.refundId)) {
+      db.prepare('UPDATE terms SET state=?,refundId=COALESCE(refundId,?) WHERE orderId=?').run(
+        state,
+        refundId,
+        id,
+      );
+      audit(db, actor, state, id);
+    }
+    return state;
+  });
+}
+
+export function receiveRefund(db, event, keyId) {
+  const o = db
+    .prepare('SELECT * FROM orders WHERE paymentId=? AND keyId=?')
+    .get(event.paymentId, keyId);
+  requireThat(o, 409, 'Wait for the matching payment capture.');
+  const t = terms(db, o.id);
+  if (t?.state === 'refunded' && t.refundId === event.id) return;
+  if (
+    t &&
+    ['review', 'processing'].includes(t.state) &&
+    event.receipt === o.id &&
+    event.total === o.total &&
+    (!t.refundId || t.refundId === event.id)
+  ) {
+    finishRefund(db, o.id, event, 'webhook');
+    return;
+  }
+  // An external or partial refund has no confirmed goods return. Freeze an
+  // unused bill, but never assume the returned units can go back on sale.
+  transaction(db, () => {
+    const mark = db
+      .prepare('INSERT OR IGNORE INTO refund_exceptions VALUES(?,?)')
+      .run(o.id, event.id);
+    if (!mark.changes) return;
+    if (o.status === 'paid' && t?.state !== 'refunded')
+      db.prepare(
+        `INSERT INTO terms(orderId,bps,commission,martAmount,state,reason)
+        VALUES(?,0,0,?,'review','External refund. Contact payment support.')
+        ON CONFLICT(orderId) DO UPDATE SET state='review',reason=excluded.reason`,
+      ).run(o.id, o.total);
+    audit(db, 'webhook', 'External refund requires review', o.id);
+  });
+}
+
 export function registerActions(app, { db, demo, payments, allowRefunds }) {
   app.get('/api/refunds', (req, res) => {
     const { code } = staff(req, 'admin');
@@ -97,6 +163,12 @@ export function registerActions(app, { db, demo, payments, allowRefunds }) {
         404,
         'Order not found.',
       );
+      if (remote)
+        requireThat(
+          !db.prepare('SELECT 1 FROM refund_exceptions WHERE orderId=?').get(id),
+          409,
+          'External refund requires provider support.',
+        );
       if (remote && !demo)
         requireThat(
           allowRefunds && order.keyId === payments.keyId,
@@ -117,28 +189,7 @@ export function registerActions(app, { db, demo, payments, allowRefunds }) {
       } catch {
         result = null;
       }
-      transaction(db, () => {
-        const current = terms(db, id);
-        if (!['processing', 'review'].includes(current.state)) return;
-        const matches = result && (!current.refundId || current.refundId === result.id);
-        const state = !matches
-          ? 'review'
-          : result.status === 'processed'
-            ? 'refunded'
-            : result.status === 'pending'
-              ? 'processing'
-              : 'review';
-        if (state === 'refunded') {
-          release(db, id);
-          postSale(db, id, 'return');
-        }
-        db.prepare('UPDATE terms SET state=?,refundId=COALESCE(refundId,?) WHERE orderId=?').run(
-          state,
-          matches ? result.id : null,
-          id,
-        );
-        audit(db, actor.username, state, id);
-      });
+      finishRefund(db, id, result, actor.username);
     }
     res.json({ status: terms(db, id).state });
   });

@@ -15,6 +15,8 @@ export function operationsSchema(db) {
  CREATE TABLE IF NOT EXISTS stock(code TEXT,barcode TEXT,units INTEGER NOT NULL CHECK(units>=0),PRIMARY KEY(code,barcode),FOREIGN KEY(code,barcode) REFERENCES products(code,barcode));
  CREATE TABLE IF NOT EXISTS movements(id INTEGER PRIMARY KEY,code TEXT NOT NULL,barcode TEXT NOT NULL,delta INTEGER NOT NULL,actor TEXT NOT NULL,reason TEXT NOT NULL,orderId TEXT,createdAt TEXT NOT NULL, UNIQUE(orderId,barcode,reason));
  CREATE INDEX IF NOT EXISTS branch_movements ON movements(code,id);
+ CREATE TABLE IF NOT EXISTS refund_exceptions(orderId TEXT PRIMARY KEY REFERENCES orders(id),refundId TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS provider_checks(orderId TEXT PRIMARY KEY REFERENCES orders(id), checkedAt INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS terms(
    orderId TEXT PRIMARY KEY REFERENCES orders(id),bps INTEGER NOT NULL,commission INTEGER NOT NULL,martAmount INTEGER NOT NULL,
    expires INTEGER,state TEXT NOT NULL DEFAULT 'open',reason TEXT,refundId TEXT UNIQUE,late INTEGER NOT NULL DEFAULT 0);

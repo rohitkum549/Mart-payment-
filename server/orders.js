@@ -1,5 +1,5 @@
 import { postSale } from './pos.js';
-import { resolved, terms } from './actions.js';
+import { receiveRefund, resolved, terms } from './actions.js';
 import { ensureOpen, priceSplit } from './operations-db.js';
 import { expireHolds, reserve } from './stock.js';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -57,7 +57,7 @@ function ownedOrder(db, id, guestId) {
 
 // Push (webhook) and pull (payment lookup) may arrive in any order.
 // Only the first matching capture mints a token. Never reopen an exited bill.
-function capture(db, id, paymentId) {
+export function capture(db, id, paymentId) {
   // An upstream lookup can finish after the deadline even if it started in time.
   expireHolds(db);
   return transaction(db, () => {
@@ -100,10 +100,11 @@ export function paymentEvent({ demo, db, payments }) {
     } catch {
       throw new RequestError(400, 'Invalid payment notification.');
     }
-    if (event) {
+    if (event?.kind === 'refund') receiveRefund(db, event, payments.keyId);
+    else if (event) {
       const order = db
-        .prepare('SELECT id, total FROM orders WHERE providerOrderId=?')
-        .get(event.providerOrderId);
+        .prepare('SELECT id, total FROM orders WHERE providerOrderId=? AND keyId=?')
+        .get(event.providerOrderId, payments.keyId);
       requireThat(order, 404, 'Payment order not found.');
       requireThat(order.total === event.total, 409, 'Payment amount does not match.');
       capture(db, order.id, event.paymentId);

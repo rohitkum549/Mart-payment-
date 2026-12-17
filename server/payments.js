@@ -44,9 +44,9 @@ export function createPayments({
   }
   const authorization = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');
 
-  async function request(path, payload) {
+  async function request(path, payload, version = 'v1') {
     try {
-      const response = await fetchImpl('https://api.razorpay.com/v1' + path, {
+      const response = await fetchImpl('https://api.razorpay.com/' + version + path, {
         method: payload ? 'POST' : 'GET',
         headers: { Authorization: authorization, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -63,6 +63,27 @@ export function createPayments({
 
   return {
     keyId,
+    async checkOrders() {
+      const orders = await request('/orders?count=1');
+      if (
+        orders?.entity !== 'collection' ||
+        !Array.isArray(orders.items) ||
+        orders.count !== orders.items.length
+      )
+        throw Error('Cannot verify the merchant order API.');
+    },
+    async checkAccount(id) {
+      if (!/^acc_[a-zA-Z0-9]{1,64}$/.test(id)) throw Error('Invalid linked account.');
+      const account = await request('/accounts/' + id, undefined, 'v2');
+      if (
+        account?.id !== id ||
+        account.type !== 'route' ||
+        account.status !== 'activated' ||
+        account.hold_funds !== false ||
+        (keyId.startsWith('rzp_live_') && account.live !== true)
+      )
+        throw Error('Route account identity, activation or settlement eligibility needs review.');
+    },
     async createOrder({ id, total, account, martAmount = total }) {
       if (
         !validTotal(martAmount) ||
@@ -160,6 +181,26 @@ export function createPayments({
         throw new Error('Invalid webhook signature.');
       }
       const event = JSON.parse(rawBody.toString('utf8'));
+      if (['refund.created', 'refund.processed', 'refund.failed'].includes(event?.event)) {
+        const r = event.payload?.refund?.entity;
+        if (
+          r?.entity !== 'refund' ||
+          !/^rfnd_[A-Za-z0-9_-]+$/.test(r.id) ||
+          !/^pay_[A-Za-z0-9_-]+$/.test(r.payment_id) ||
+          !validTotal(r.amount) ||
+          r.currency !== 'INR' ||
+          !['pending', 'processed', 'failed'].includes(r.status)
+        )
+          throw Error('Invalid refund event.');
+        return {
+          kind: 'refund',
+          id: r.id,
+          paymentId: r.payment_id,
+          total: r.amount,
+          receipt: r.receipt,
+          status: r.status,
+        };
+      }
       if (event?.event !== 'payment.captured') return null;
       return capture(event.payload?.payment?.entity);
     },

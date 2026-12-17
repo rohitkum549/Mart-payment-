@@ -188,7 +188,7 @@ paths:
     post:
       operationId: paymentEvent
       security: []
-      summary: Verify raw HMAC and match captured payment to merchant order, INR and amount
+      summary: Verify signed capture and refund notifications against the original payment
       parameters:
         - {in: header, name: X-Razorpay-Signature, required: true, schema: {type: string}}
       requestBody:
@@ -200,7 +200,7 @@ paths:
               required: [event, payload]
               properties:
                 event: {type: string, example: payment.captured}
-                payload: {type: object, description: Razorpay webhook payload with payment.entity}
+                payload: {type: object, description: Razorpay webhook payload with payment.entity or refund.entity}
       responses:
         '200': {description: Acknowledged or duplicate}
         default: {$ref: '#/components/responses/Error'}
