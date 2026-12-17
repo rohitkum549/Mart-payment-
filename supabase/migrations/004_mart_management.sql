@@ -236,6 +236,23 @@ end $$;
 create trigger profile_identity before update on profiles
   for each row execute function mart_management.protect_profile();
 
+-- Prevent a grant to a stale email when a user changes their address in Auth.
+-- Revocation is always allowed, even if the email no longer matches.
+create function mart_management.check_staff_identity() returns trigger
+language plpgsql security definer set search_path = pg_catalog
+as $$
+begin
+  if new.role <> 'shopper' and not exists (
+    select from auth.users where id = new.id and lower(email) = new.email
+      and email_confirmed_at is not null
+  ) then
+    raise insufficient_privilege using message = 'Verify the account address before granting access';
+  end if;
+  return new;
+end $$;
+create trigger verified_staff before update of role,area,code on profiles
+  for each row execute function mart_management.check_staff_identity();
+
 -- A change of assignment invalidates existing staff sessions, even if the old
 -- assignment is restored before the next API request.
 create function mart_management.revoke_sessions() returns trigger

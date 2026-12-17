@@ -219,6 +219,7 @@ function App() {
     let active = true;
     const refresh = () => window.location.reload();
     const expire = () => {
+      history.replaceState(null, '', location.pathname);
       setSession({ demo: false, user: null });
       setExpired(true);
     };
@@ -236,6 +237,7 @@ function App() {
     };
   }, []);
   function change(next: Session) {
+    history.replaceState(null, '', location.pathname);
     accounts?.postMessage('changed');
     setSession(next);
     setExpired(false);

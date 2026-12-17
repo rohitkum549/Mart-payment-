@@ -31,7 +31,8 @@
     "dev:platform": "vite --mode platform",
     "platform:migrate": "node scripts/platform-migrate.js",
     "platform:local": "bash scripts/platform-local.sh",
-    "test:platform": "bash scripts/platform-tests.sh"
+    "test:platform": "bash scripts/platform-tests.sh",
+    "platform:bootstrap": "node scripts/platform-bootstrap.js"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

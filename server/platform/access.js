@@ -126,7 +126,7 @@ export function registerAccess(app, { tx, demo, provider, secureCookies }) {
     const result = await provider.signIn(action, { email, password });
     requireThat(result, 401, 'Unable to sign in. Check your details and verify your email.');
     const token = result.access_token;
-    if (action === 'register' && !token)
+    if (action === 'register' && !token && result.id)
       return res.json({ user: null, demo, verificationRequired: true });
     requireThat(
       typeof token === 'string' && Number.isInteger(result.expires_in) && result.expires_in > 0,
@@ -150,7 +150,7 @@ export function registerAccess(app, { tx, demo, provider, secureCookies }) {
       const user = portal(rows[0], role);
       requireThat(user, 403, 'This account cannot sign in to that workspace.');
       await db.query('DELETE FROM portal_sessions WHERE expires_at <= now() OR digest=$1', [
-        digest(req.cookies[cookieName] ?? ''),
+        digest(typeof req.cookies[cookieName] === 'string' ? req.cookies[cookieName] : ''),
       ]);
       await db.query(
         `INSERT INTO portal_sessions(digest,user_id,role,expires_at)
@@ -164,7 +164,7 @@ export function registerAccess(app, { tx, demo, provider, secureCookies }) {
   });
 
   app.delete('/api/session', async (req, res) => {
-    const token = req.cookies[cookieName];
+    const token = typeof req.cookies[cookieName] === 'string' ? req.cookies[cookieName] : undefined;
     res.clearCookie(cookieName, cookie);
     if (token) {
       await revoke(token);
@@ -174,7 +174,7 @@ export function registerAccess(app, { tx, demo, provider, secureCookies }) {
   });
 
   app.use('/api', async (req, res, next) => {
-    const token = req.cookies[cookieName];
+    const token = typeof req.cookies[cookieName] === 'string' ? req.cookies[cookieName] : undefined;
     req.user = null;
     if (token) {
       const profile = await tx(
