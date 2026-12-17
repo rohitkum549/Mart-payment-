@@ -109,26 +109,32 @@ paths:
               type: object
               required: [code]
               properties:
+                checkOnly: {type: boolean, default: false, description: Require a position and report the boundary result without granting or changing access}
                 code: {type: string, example: FRESH}
                 position: {$ref: '#/components/schemas/Position'}
       responses:
         '200':
-          description: Active branch
+          description: Active branch or a location check without a visit
           content:
             application/json:
               schema:
-                type: object
-                required: [store, boundary, expiresAt]
-                properties:
-                  store: {$ref: '#/components/schemas/Store'}
-                  boundary:
-                    type: object
-                    required: [latitude, longitude, radius]
+                oneOf:
+                  - type: object
+                    required: [result]
                     properties:
-                      latitude: {type: number}
-                      longitude: {type: number}
-                      radius: {type: integer, description: Metres}
-                  expiresAt: {type: string, format: date-time}
+                      result: {type: string, enum: [inside, outside, uncertain]}
+                  - type: object
+                    required: [store, boundary, expiresAt]
+                    properties:
+                      store: {$ref: '#/components/schemas/Store'}
+                      boundary:
+                        type: object
+                        required: [latitude, longitude, radius]
+                        properties:
+                          latitude: {type: number}
+                          longitude: {type: number}
+                          radius: {type: integer, description: Metres}
+                      expiresAt: {type: string, format: date-time}
         default: {$ref: '#/components/responses/Error'}
   /orders:
     post:

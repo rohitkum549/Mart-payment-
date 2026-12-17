@@ -81,6 +81,8 @@ export function createApp({
     requireThat(demo || session.shopper, 401, 'Sign in to choose your mart.');
     const store = getStore(db, storeCode(req.body.code));
     ensureOpen(db, store.code);
+    if (req.body.checkOnly === true)
+      return res.json({ result: checkRadius(store, req.body.position, true, true) });
     checkRadius(store, req.body.position, requireLocation);
     const expires = Date.now() + 2 * 60 * 60 * 1000;
     db.prepare('UPDATE guests SET code=?, visitExpires=? WHERE id=?').run(

@@ -1,4 +1,4 @@
-import { inside } from '../shared/radius.js';
+import { boundaryResult } from '../shared/radius.js';
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -64,14 +64,16 @@ export function branch(input) {
 
 // Use the reported uncertainty as well as the distance to the centre.
 // GPS is client-supplied. Physical inspection remains essential.
-export function checkRadius(store, position, requireLocation) {
+export function checkRadius(store, position, requireLocation, checkOnly = false) {
   if (!requireLocation && position === undefined) return;
   requireThat(position, 403, 'Allow location access to shop in this store.');
   coordinates(position);
   const { accuracy } = position;
   requireThat(Number.isFinite(accuracy) && accuracy >= 0, 400, 'Invalid location accuracy.');
+  const result = boundaryResult(store, position);
+  if (checkOnly) return result;
   requireThat(
-    inside(store, position),
+    result === 'inside',
     403,
     'Location is outside the store or too imprecise. Move closer and try again.',
   );

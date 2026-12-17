@@ -44,10 +44,11 @@ export function Modal({
 
 type ScannerProps = {
   title: string;
-  onCode: (code: string, equivalentEan?: string) => void;
+  onCode: (code: string, equivalentEan?: string, format?: string) => void;
   onClose: () => void;
   manual?: boolean;
   product?: boolean;
+  cameraOnly?: boolean;
   children?: ReactNode;
 };
 
@@ -57,6 +58,7 @@ export default function Scanner({
   onClose,
   manual,
   product,
+  cameraOnly,
   children,
 }: ScannerProps) {
   const [camera, setCamera] = useState(!manual);
@@ -105,13 +107,16 @@ export default function Scanner({
           callback.current(
             code,
             result.getBarcodeFormat() === BarcodeFormat.UPC_A ? '0' + code : undefined,
+            BarcodeFormat[result.getBarcodeFormat()],
           );
         }, 240);
       } catch {
         if (!closed) {
           stop();
           setError(
-            'Camera unavailable. Use HTTPS and allow camera access, or enter the code below.',
+            cameraOnly
+              ? 'Camera unavailable. Use HTTPS and allow camera access, then retry.'
+              : 'Camera unavailable. Use HTTPS and allow camera access, or enter the code below.',
           );
           setCamera(false);
         }
@@ -136,29 +141,31 @@ export default function Scanner({
           {error}
         </p>
       )}
-      <form
-        className="codeForm"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) onCode(text.trim());
-        }}
-      >
-        <label htmlFor="scanCode">{product ? 'Barcode number' : 'Enter code'}</label>
-        <div className="row">
-          <input
-            id="scanCode"
-            required
-            value={text}
-            inputMode="text"
-            autoFocus={manual}
-            placeholder={product ? 'Barcode or QR text' : 'Type or paste code'}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button className="primary" disabled={!text.trim()}>
-            {product ? 'Add item' : 'Continue'}
-          </button>
-        </div>
-      </form>
+      {!cameraOnly && (
+        <form
+          className="codeForm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) onCode(text.trim());
+          }}
+        >
+          <label htmlFor="scanCode">{product ? 'Barcode number' : 'Enter code'}</label>
+          <div className="row">
+            <input
+              id="scanCode"
+              required
+              value={text}
+              inputMode="text"
+              autoFocus={manual}
+              placeholder={product ? 'Barcode or QR text' : 'Type or paste code'}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <button className="primary" disabled={!text.trim()}>
+              {product ? 'Add item' : 'Continue'}
+            </button>
+          </div>
+        </form>
+      )}
       {!camera && (
         <button
           className="subtle"

@@ -27,12 +27,13 @@ import {
   type Line,
 } from '../../shared/client';
 
+const DeviceCheck = lazy(() => import('./DeviceCheck'));
 const Staff = import.meta.env.MODE === 'shop' ? null : lazy(() => import('./Staff'));
 
 function currentPage() {
   const page = location.hash.slice(1);
   if (page === 'staff' && Staff) return page;
-  if (page === 'bills' || page.startsWith('bill/')) return page;
+  if (page === 'device' || page === 'bills' || page.startsWith('bill/')) return page;
   return 'shop';
 }
 
@@ -397,6 +398,10 @@ function App() {
       {page === 'staff' && Staff ? (
         <Suspense fallback={<main className="narrow empty">Opening staff portal…</main>}>
           <Staff session={session} refresh={refresh} />
+        </Suspense>
+      ) : page === 'device' ? (
+        <Suspense fallback={<main className="narrow">Opening phone checks…</main>}>
+          <DeviceCheck session={session} />
         </Suspense>
       ) : order ? (
         <Checkout

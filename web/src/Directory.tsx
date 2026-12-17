@@ -294,6 +294,9 @@ export function Directory({ session, enter, scan, account, busy, previous }: Dir
         )}
       </div>
       {busy && <p role="status">Checking store access…</p>}
+      <a className="subtle full" href="#device">
+        Check camera and GPS
+      </a>
     </div>
   );
 }

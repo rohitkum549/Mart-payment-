@@ -157,6 +157,12 @@ export const swiftcart = {
     request<Acknowledgement>('/shopper', 'POST', { action, username, password }),
   signOutShopper: () => request<Acknowledgement>('/shopper', 'DELETE'),
   settlements: () => request<Settlement[]>('/settlements'),
+  checkLocation: (code: string, position: PositionFix) =>
+    request<{ result: 'inside' | 'outside' | 'uncertain' }>('/store', 'POST', {
+      code,
+      position,
+      checkOnly: true,
+    }),
   enterStore: (code: string, position?: PositionFix) =>
     request<Visit>('/store', 'POST', { code, position }),
   checkout: ({ code, requestId, position, items }: CheckoutInput) =>
