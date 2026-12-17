@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import { registerAccess } from './access.js';
 import { registerOrders, paymentEvent } from './orders.js';
 import { registerStores } from './stores.js';
+import { registerPos } from './pos.js';
 import { RequestError, requireThat } from '../validation.js';
 
 export function createPlatform(ctx) {
@@ -27,6 +28,7 @@ export function createPlatform(ctx) {
     express.raw({ type: 'application/json', inflate: false }),
     paymentEvent(ctx),
   );
+  app.use('/api/pos', express.json({ limit: '64kb' }));
   app.use('/api', cookieParser(), express.json({ limit: '32kb' }), (req, _res, next) => {
     const site = req.get('Sec-Fetch-Site');
     const origin = req.get('Origin');
@@ -42,6 +44,7 @@ export function createPlatform(ctx) {
     req.body ??= {};
     next();
   });
+  registerPos(app, ctx);
   registerAccess(app, ctx);
   registerStores(app, ctx);
   registerOrders(app, ctx);

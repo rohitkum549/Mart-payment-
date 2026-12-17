@@ -6,6 +6,8 @@ import { createPlatform } from '../server/platform/app.js';
 const contract = SwaggerParser.validate('docs/platform.openapi.yaml');
 const staff = ['admin', 'super_admin', 'catalogue', 'exit'];
 const grants = {
+  'GET /pos/{code}': [],
+  'PUT /pos/{code}': [],
   'GET /session': [],
   'POST /session': [],
   'DELETE /session': [],
@@ -63,6 +65,7 @@ test('platform OpenAPI covers the agreed operations, portal roles and security r
       ]);
       const security = operation.security ?? spec.security;
       if (path === '/webhooks/razorpay') assert.deepEqual(security, [{ signature: [] }]);
+      else if (path === '/pos/{code}') assert.deepEqual(security, [{ retailer: [] }]);
       else if (path !== '/session') assert.deepEqual(security, [{ session: [] }], request);
       else assert.deepEqual(security, method === 'post' ? [] : [{}, { session: [] }], request);
       if (['put', 'post'].includes(method)) {
