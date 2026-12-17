@@ -1,5 +1,6 @@
+import { savePlatform } from './operations-db.js';
 import { readFileSync } from 'node:fs';
-import { databaseMode, openDatabase, saveStaff, saveStore } from './db.js';
+import { databaseMode, openDatabase, saveStaff, saveStore, transaction } from './db.js';
 
 function provision() {
   const [command, ...args] = process.argv.slice(2);
@@ -12,7 +13,12 @@ function provision() {
   const mode = databaseMode(false, RAZORPAY_KEY_ID);
   const db = openDatabase(mode, SWIFTCART_DB);
   try {
-    if (command === 'store' && args.length === 1) {
+    if (command === 'platform' && args.length === 1) {
+      transaction(db, () => savePlatform(db, args[0], SWIFTCART_PASSWORD));
+    } else if (command === 'revoke-platform' && args.length === 1) {
+      if (!db.prepare('DELETE FROM operators WHERE username=?').run(args[0]).changes)
+        throw Error('Operator not found.');
+    } else if (command === 'store' && args.length === 1) {
       saveStore(db, JSON.parse(readFileSync(args[0], 'utf8')));
     } else if (command === 'staff' && args.length === 3) {
       if (!SWIFTCART_PASSWORD || SWIFTCART_PASSWORD.trim().length < 12) {
@@ -24,7 +30,7 @@ function provision() {
       if (!result.changes) throw new Error('User not found.');
     } else {
       throw new Error(
-        'Usage: node server/provision.js store file.json | staff CODE username admin|exit | revoke username',
+        'Usage: node server/provision.js store file.json | staff CODE username admin|exit | revoke username | platform username | revoke-platform username',
       );
     }
     console.log(`Applied ${command} to the ${mode} database.`);

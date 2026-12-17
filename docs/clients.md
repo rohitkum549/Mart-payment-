@@ -1,10 +1,11 @@
 # One SwiftCart API for multiple interfaces
 
-Use a single running API process per merchant deployment. It owns the SQLite database, branch access, staff permissions, prices, payment checks and exit approvals. A new interface can change its language, branding and layout without changing the checkout rules.
+Use a single running API process per platform deployment. It owns the SQLite database, branch access, staff permissions, prices, payment checks and exit approvals. A new interface can change its language, branding and layout without changing the checkout rules.
 
 ```mermaid
 flowchart LR
   Shop["Shopper web app"] -->|"/api"| API["SwiftCart server"]
+  Platform["Staff app · platform operator"] -->|"/api"| API
   Manager["Staff app · manager"] -->|"/api"| API
   Exit["Staff app · exit checker"] -->|"/api"| API
   Future["Future Android or kiosk client"] -.->|JSON| API
@@ -15,10 +16,11 @@ flowchart LR
 | Interface | What runs on the device | What the server enforces |
 | --- | --- | --- |
 | Shopper | Camera, GPS permission, shelf search, draft cart and hosted payment screen | Branch access, location checks, current prices, total, payment capture and bill ownership |
-| Store admin | Product forms and printable entrance QR | Staff login, branch identity, input validation and catalogue writes |
+| Platform operator | Metrics, pending applications, commissions and branch availability | Separate operator role, application decisions, snapshot of the rate for each checkout |
+| Store admin | Product and offer forms, QR labels, inventory, refunds, exit team and transfers | Staff login, branch identity, input validation and catalogue writes |
 | Exit checker | Bill scan and physical item comparison | Paid status, matching branch and one-time confirmation |
 
-The shopper and staff interfaces have independent entry points. The staff app loads the admin or exit screen according to the logged-in role. The combined demo still includes all screens.
+The shopper and staff interfaces have independent entry points. The staff app loads the platform, admin or exit screen according to the logged-in role. The platform session has no store. Use the [operations contract](../specs/002-platform-operations/contracts/README.md) for applications, branch policy, stock, refunds and account recovery. The combined demo still includes all screens.
 
 ## Run the separate apps
 
@@ -67,14 +69,15 @@ import { swiftcart, type PositionFix } from './shared/client';
 
 async function loadShelf(code: string, locate: () => Promise<PositionFix>) {
   const session = await swiftcart.session();
+  if (!session.demo && !session.shopper) throw new Error('Sign in first');
   const position = session.requireLocation ? await locate() : undefined;
   const visit = await swiftcart.enterStore(code, position);
   return visit.store.products;
 }
 ```
 
-For a native Android client, implement the same [OpenAPI contract](openapi.yaml) with a persistent cookie jar. Keep one request ID for retries of an unchanged basket. Treat the server’s payment status as authoritative. A browser cart stays local and bill history belongs to the guest cookie. Moving to a new device or hostname does not automatically transfer that session. Native Android, account synchronisation and retailer-specific themes remain future work.
+For a native Android client, implement the same [OpenAPI contract](openapi.yaml) with a persistent cookie jar. Keep one request ID for retries of an unchanged basket. Treat the server’s payment status as authoritative. The cart stays local. Call `swiftcart.authenticateShopper('login', username, password)` after establishing a session and refresh it to retrieve the shopper’s bills on this device. Demo guest history stays local to the guest cookie. Use `session.stores` for discovery and pass `offerCode` and the expected discounted unit price on any promoted line. Merchant selection and payment routing stay server-controlled.
 
 ## Verify the handoff
 
-Run `npm run build` followed by `npm run test:browser`. The [split deployment tests](../tests/clients.spec.js) use an isolated API process and two built interfaces. They verify that a manager’s price change reaches a shopper, a simulated purchase can be checked at the exit, and the shopper receives the final exit status. The tests also check that the API-only service does not serve the storefront and rejects direct cross-origin browser calls.
+Run `npm run verify`. The [split deployment tests](../tests/clients.spec.js) use an isolated API process and two built interfaces. They verify that a manager’s price change reaches a shopper, a simulated purchase can be checked at the exit, and the shopper receives the final exit status. The tests also check that the API-only service does not serve the storefront and rejects direct cross-origin browser calls.

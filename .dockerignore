@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.js
+!web/
+!web/**
+!shared/
+!shared/**
+!server/
+!server/**
+!docs/
+docs/**
+!docs/openapi.yaml

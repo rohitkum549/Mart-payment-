@@ -1,7 +1,9 @@
+import { operationsSchema, savePlatform } from './operations-db.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { randomBytes, scryptSync } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { stores } from './seed.js';
 import { branch, product, requireThat, storeCode } from './validation.js';
 
@@ -15,6 +17,18 @@ export function transaction(db, work) {
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+function posSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pos_events(
+      cursor INTEGER PRIMARY KEY, code TEXT NOT NULL REFERENCES stores(code),
+      orderId TEXT NOT NULL REFERENCES orders(id), kind TEXT NOT NULL CHECK(kind IN ('sale','return')),
+      createdAt TEXT NOT NULL, UNIQUE(orderId,kind));
+    CREATE INDEX IF NOT EXISTS pos_feed ON pos_events(code,cursor);
+    CREATE TABLE IF NOT EXISTS pos_sync(
+      code TEXT PRIMARY KEY REFERENCES stores(code), revision INTEGER NOT NULL, digest TEXT NOT NULL);
+  `);
 }
 
 export function databaseMode(demo, keyId) {
@@ -53,6 +67,13 @@ export function openDatabase(mode, dbPath = resolve('.data', mode + '.sqlite')) 
         id TEXT PRIMARY KEY, expires INTEGER NOT NULL,
         code TEXT REFERENCES stores(code), visitExpires INTEGER
       );
+      CREATE TABLE IF NOT EXISTS shoppers (
+        id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS shopper_sessions (
+        session TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE,
+        shopper TEXT NOT NULL REFERENCES shoppers(id)
+      );
       CREATE TABLE IF NOT EXISTS orders (
         id TEXT PRIMARY KEY, guest TEXT NOT NULL, requestId TEXT NOT NULL, basket TEXT NOT NULL,
         code TEXT NOT NULL REFERENCES stores(code), storeName TEXT NOT NULL, address TEXT NOT NULL,
@@ -62,13 +83,36 @@ export function openDatabase(mode, dbPath = resolve('.data', mode + '.sqlite')) 
         token TEXT UNIQUE, exitedAt TEXT, exitedBy TEXT,
         UNIQUE(guest, requestId)
       );
+      CREATE TABLE IF NOT EXISTS order_routes (
+        orderId TEXT PRIMARY KEY REFERENCES orders(id),
+        account TEXT NOT NULL, transferId TEXT UNIQUE, checkedAt TEXT,
+        status TEXT NOT NULL CHECK(status IN ('pending','simulated','held','processed','settled','review','reversed','failed'))
+      );
+      CREATE INDEX IF NOT EXISTS branch_payments ON orders(code, paidAt DESC);
       CREATE INDEX IF NOT EXISTS order_history ON orders(guest, createdAt);
     `);
     transaction(db, () => {
       const config = db.prepare('SELECT mode FROM settings').get();
       if (config && config.mode !== mode)
         throw new Error('Database belongs to a different payment mode.');
-      if (config) return;
+      operationsSchema(db);
+      posSchema(db);
+      if (mode === 'demo' && !db.prepare('SELECT 1 FROM operators LIMIT 1').get())
+        savePlatform(db, 'operator', 'swiftcart', true);
+      // Preserve all existing counts and only initialise packs predating inventory.
+      db.prepare('INSERT OR IGNORE INTO stock SELECT code,barcode,? FROM products').run(
+        mode === 'demo' ? 100 : 0,
+      );
+      // An earlier checkout has no stock hold. Retire it before accepting new
+      // sales. A subsequent capture must enter the same late-payment review.
+      db.exec(`INSERT INTO terms(orderId,bps,commission,martAmount,state,reason)
+        SELECT id,0,0,total,'cancelled','Checkout closed during inventory upgrade'
+        FROM orders o WHERE o.status='pending' AND NOT EXISTS
+        (SELECT 1 FROM terms t WHERE t.orderId=o.id)`);
+      if (config) {
+        if (mode === 'demo') upgradeDemoLabels(db);
+        return;
+      }
       db.prepare('INSERT INTO settings VALUES (1, ?)').run(mode);
       if (mode === 'demo') {
         for (const store of stores) writeStore(db, store);
@@ -85,6 +129,21 @@ export function openDatabase(mode, dbPath = resolve('.data', mode + '.sqlite')) 
   }
 }
 
+// Only upgrade a legacy demo row that is still identical to the original fixture.
+// Subsequent saves include an explicit offer or null, so removing it stays permanent.
+function upgradeDemoLabels(db) {
+  const load = db.prepare('SELECT data FROM products WHERE code=? AND barcode=?');
+  for (const store of stores) {
+    for (const sample of store.products) {
+      if (!sample.offer) continue;
+      const row = load.get(store.code, sample.barcode);
+      const { offer, ...legacy } = product(sample);
+      if (row && isDeepStrictEqual(JSON.parse(row.data), legacy))
+        saveProduct(db, store.code, sample);
+    }
+  }
+}
+
 export function getStore(db, code) {
   const store = db.prepare('SELECT * FROM stores WHERE code=?').get(code);
   requireThat(store, 404, 'Store not found. Check the entrance code.');
@@ -94,19 +153,29 @@ export function getStore(db, code) {
 export function catalogue(db, store, showInactive = false) {
   const { code, name, address } = store;
   const products = db
-    .prepare('SELECT data FROM products WHERE code=? ORDER BY rowid')
+    .prepare(
+      'SELECT data,units FROM products p JOIN stock s USING(code,barcode) WHERE p.code=? ORDER BY p.rowid',
+    )
     .all(code)
-    .map((row) => JSON.parse(row.data))
+    .map((row) => ({ ...JSON.parse(row.data), stock: row.units }))
     .filter((item) => item.active || showInactive);
   return { code, name, address, products };
 }
 
-export function saveProduct(db, code, input) {
+export function saveProduct(db, code, input, initialStock) {
   const item = product(input);
+  const units =
+    initialStock ?? (db.prepare('SELECT mode FROM settings').get().mode === 'demo' ? 100 : 0);
+  requireThat(
+    Number.isInteger(units) && units >= 0 && units <= 10000000,
+    400,
+    'Invalid opening stock.',
+  );
   db.prepare(
     `INSERT INTO products VALUES (?, ?, ?)
     ON CONFLICT(code, barcode) DO UPDATE SET data=excluded.data`,
   ).run(code, item.barcode, JSON.stringify(item));
+  db.prepare('INSERT OR IGNORE INTO stock VALUES(?,?,?)').run(code, item.barcode, units);
 }
 
 function writeStore(db, input) {
@@ -116,7 +185,7 @@ function writeStore(db, input) {
     ON CONFLICT(code) DO UPDATE SET name=excluded.name, address=excluded.address,
       latitude=excluded.latitude, longitude=excluded.longitude, radius=excluded.radius`,
   ).run(code, name, address, latitude, longitude, radius);
-  for (const item of products) saveProduct(db, code, item);
+  for (const item of products) saveProduct(db, code, item, item.stock);
 }
 
 export function saveStore(db, input) {

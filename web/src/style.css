@@ -567,7 +567,7 @@ nav a[aria-current]:after {
   margin-top: 15px;
 }
 .lines {
-  max-height: calc(100dvh - 350px);
+  max-height: calc(100dvh - 408px);
   min-height: 150px;
   overflow: auto;
   padding: 0 22px;
@@ -590,6 +590,18 @@ nav a[aria-current]:after {
 .line .between {
   margin-top: 10px;
   flex-wrap: wrap;
+}
+.lastScan {
+  margin-bottom: 4px;
+  gap: 5px;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+}
+.scanNext {
+  margin-bottom: 10px;
+  border: 1px solid #a4d8bc;
+  background: #f2fbf6;
 }
 .mobileCart.primary {
   display: none;
@@ -886,7 +898,7 @@ body:has(dialog[open]) {
   }
   .modal .lines {
     padding: 0 4px;
-    max-height: calc(90dvh - 370px);
+    max-height: calc(90dvh - 428px);
   }
   .modal .cartFoot {
     padding: 16px 0 0;
@@ -1206,5 +1218,16 @@ body:has(dialog[open]) {
   .ticket,
   .receiptLine {
     break-inside: avoid;
+  }
+}
+.billActions {
+  margin-top: 16px;
+}
+.billActions .subtle {
+  color: var(--muted);
+}
+@media print {
+  .billActions {
+    display: none;
   }
 }

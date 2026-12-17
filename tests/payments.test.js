@@ -12,7 +12,11 @@ const keys = {
     throw new Error('Unexpected request');
   },
 };
-const checkout = { id: '7afdd0ad-8824-4164-86c5-ae815e11fbfb', total: 12550 };
+const checkout = {
+  id: '7afdd0ad-8824-4164-86c5-ae815e11fbfb',
+  total: 12550,
+  account: 'acc_FreshTest',
+};
 const order = {
   entity: 'order',
   id: 'order_42',
@@ -78,6 +82,7 @@ test('create a server-priced INR order with no partial payments', async () => {
     currency: 'INR',
     receipt: checkout.id,
     partial_payment: false,
+    transfers: [{ account: checkout.account, amount: checkout.total, currency: 'INR' }],
   });
 });
 

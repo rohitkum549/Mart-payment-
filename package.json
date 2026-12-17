@@ -11,7 +11,9 @@
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
     "test": "node --test tests/*.test.js",
-    "test:browser": "npm run build:clients && playwright test",
+    "test:browser": "npm run build && npm run build:clients && playwright test",
+    "verify": "npm test && npm run test:browser",
+    "reconcile": "node server/reconcile.js",
     "contract": "node --test tests/contract.test.js",
     "labels": "node scripts/labels.js",
     "start:api": "node server/index.js --api-only",
@@ -19,7 +21,11 @@
     "dev:staff": "vite --mode staff",
     "build:shop": "tsc --noEmit && vite build --mode shop",
     "build:staff": "tsc --noEmit && vite build --mode staff",
-    "build:clients": "tsc --noEmit && vite build --mode shop && vite build --mode staff"
+    "build:clients": "tsc --noEmit && vite build --mode shop && vite build --mode staff",
+    "merchant:check": "node server/verify-merchant.js",
+    "backup": "node server/snapshot.js backup",
+    "restore": "node server/snapshot.js restore",
+    "test:deploy": "bash scripts/rehearse.sh"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

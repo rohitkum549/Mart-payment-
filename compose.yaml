@@ -1,0 +1,62 @@
+x-service: &service
+  image: ${SWIFTCART_IMAGE:-swiftcart:local}
+  env_file:
+    - ${SWIFTCART_RUNTIME_ENV:?Set SWIFTCART_RUNTIME_ENV to a protected merchant environment file}
+  environment:
+    SWIFTCART_STAGE: ${SWIFTCART_STAGE:-production}
+    SWIFTCART_MODE: razorpay
+    SWIFTCART_DB: /app/.data/merchant.sqlite
+    SWIFTCART_BEHIND_PROXY: "1"
+    NODE_ENV: production
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+  volumes: [merchant:/app/.data]
+
+services:
+  verify:
+    <<: *service
+    command: ["node", "server/verify-merchant.js"]
+    healthcheck: {disable: true}
+    volumes: []
+  app:
+    <<: *service
+    build: .
+    depends_on:
+      verify:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+  worker:
+    <<: *service
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["node", "server/reconcile.js", "--watch"]
+    healthcheck: {disable: true}
+    restart: unless-stopped
+  edge:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      SWIFTCART_DOMAIN: ${SWIFTCART_DOMAIN:?Set the public DNS name}
+    ports:
+      - "${SWIFTCART_HTTP_BIND:-80}:9080"
+      - "${SWIFTCART_HTTPS_BIND:-443}:9443"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./ops/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+
+volumes:
+  merchant:
+  certificates:
+  caddy-config:

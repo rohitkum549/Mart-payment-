@@ -1,0 +1,50 @@
+.device .panel {
+  padding: clamp(18px, 4vw, 32px);
+}
+.device h1 {
+  font-size: 26px;
+}
+.device .between strong {
+  color: var(--green);
+  background: #e6f7ed;
+  padding: 6px 12px;
+  border-radius: 20px;
+}
+.device select {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: inherit;
+  padding: 12px;
+  font: inherit;
+  margin: 8px 0;
+}
+.device label {
+  font-weight: 650;
+  display: block;
+  margin: 15px 0;
+}
+.device h2 {
+  font-size: 19px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin: 20px 0 5px;
+}
+.device .full {
+  margin-top: 12px;
+}
+.device small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.device .met {
+  color: var(--green);
+}
+.device .miss {
+  color: #8c3c08;
+}

@@ -20,7 +20,8 @@ function demoServer(port, { gps = false, apiOnly = false } = {}) {
 
 function client(mode, port) {
   return {
-    command: `vite preview --mode ${mode} --host ${host} --port ${port} --strictPort`,
+    // Playwright owns these strict ports. A stale Vite PID can outlive a stopped test server.
+    command: `vite preview --mode ${mode} --host ${host} --port ${port} --strictPort --bypass-lock`,
     url: address(port),
     env: { SWIFTCART_API_TARGET: address(3199) },
   };
