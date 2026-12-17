@@ -1220,3 +1220,14 @@ body:has(dialog[open]) {
     break-inside: avoid;
   }
 }
+.billActions {
+  margin-top: 16px;
+}
+.billActions .subtle {
+  color: var(--muted);
+}
+@media print {
+  .billActions {
+    display: none;
+  }
+}

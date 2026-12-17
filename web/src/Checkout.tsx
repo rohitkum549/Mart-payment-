@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   ChevronRight,
   Clock3,
+  CircleX,
   ArrowLeft,
   Printer,
   RefreshCw,
@@ -56,7 +57,16 @@ const date = (iso: string) =>
     dateStyle: 'medium',
     timeStyle: 'short',
   }) + ' IST';
-const labels = { pending: 'Pending', paid: 'Paid', exited: 'Exit verified' };
+const labels = {
+  pending: 'Pending',
+  paid: 'Paid',
+  exited: 'Exit verified',
+  cancelled: 'Cancelled',
+  requested: 'Refund requested',
+  processing: 'Refund processing',
+  review: 'Refund under review',
+  refunded: 'Refunded',
+};
 
 export function Bills({ orders }: { orders: Order[] }) {
   return (
@@ -104,7 +114,24 @@ export default function Checkout({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [reason, setReason] = useState('');
+  const [action, setAction] = useState<'cancel' | 'request'>();
+  async function resolve() {
+    if (!action) return;
+    setBusy(true);
+    setError('');
+    try {
+      await swiftcart.action(order.id, action, reason);
+      setAction(undefined);
+      update(await swiftcart.readOrder(order.id));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const pending = order.status === 'pending';
+  const refundPending = ['requested', 'processing', 'review'].includes(order.status);
   const simulated = order.demo || order.keyId?.startsWith('rzp_test_');
   async function sync(simulate = false) {
     setBusy(true);
@@ -126,9 +153,10 @@ export default function Checkout({
     }
   }
   useEffect(() => {
-    if (order.status === 'exited') return;
+    if (['exited', 'refunded', 'cancelled'].includes(order.status)) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden && !busy && (!pending || !order.demo)) void sync();
+      const due = order.expiresAt && Date.parse(order.expiresAt) <= Date.now();
+      if (!document.hidden && !busy && (!pending || !order.demo || due)) void sync();
     }, 8000);
     return () => clearInterval(timer);
   }, [order, busy]);
@@ -173,13 +201,19 @@ export default function Checkout({
           <div className="notice">{order.demo ? 'Demo' : 'Test'} payment · No money moves</div>
         )}
         <div className="receiptHead">
-          {pending ? <Clock3 /> : <BadgeCheck />}
+          {pending || refundPending ? (
+            <Clock3 />
+          ) : order.status === 'cancelled' ? (
+            <CircleX />
+          ) : (
+            <BadgeCheck />
+          )}
           <h1>
             {pending
               ? 'Pay with UPI'
               : order.status === 'paid'
                 ? 'Payment complete'
-                : 'Exit verified'}
+                : labels[order.status]}
           </h1>
           <strong>{order.storeName}</strong>
           <p>{order.address}</p>
@@ -190,14 +224,27 @@ export default function Checkout({
             <strong>Show this code to exit staff</strong>
             <QRCodeSVG
               value={order.token}
-              size={176}
+              size={198}
               level="M"
-              marginSize={3}
+              marginSize={4}
+              shapeRendering="crispEdges"
               title="Exit QR code"
             />
             <code>{order.token}</code>
           </div>
         )}
+        {refundPending && (
+          <p className="notice">
+            Exit paused. Keep the goods with staff until the mart resolves your refund.
+          </p>
+        )}
+        {order.reason && (
+          <p>
+            {order.status === 'paid' ? 'Refund declined · ' : ''}
+            {order.reason}
+          </p>
+        )}
+        {order.refundId && <small>Refund reference {order.refundId}</small>}
         {order.exitedAt && (
           <p>Exit confirmed on {date(order.exitedAt)}. This bill has been used.</p>
         )}
@@ -229,8 +276,9 @@ export default function Checkout({
             {error}
           </p>
         )}
-        {pending && (
+        {pending && !action && (
           <>
+            {order.expiresAt && <small>Stock held until {date(order.expiresAt)}</small>}
             <p>{message || 'Check the amount and items before continuing.'}</p>
             <button className="primary full" disabled={busy} onClick={pay}>
               <ShieldCheck size={19} />
@@ -241,6 +289,57 @@ export default function Checkout({
                   money(order.total)}
             </button>
           </>
+        )}
+        {(pending || order.refundEligible) && (
+          <div className="billActions">
+            {action ? (
+              <form
+                className="shopperForm"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void resolve();
+                }}
+              >
+                {action === 'request' ? (
+                  <>
+                    <p>
+                      Exit will pause until your mart reviews the full refund. Leave the goods with
+                      staff.
+                    </p>
+                    <label>
+                      Reason for refund
+                      <input
+                        name="reason"
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        required
+                        maxLength={200}
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <p>
+                    Cancel this checkout and release your packs? If already debited, check payment
+                    status first.
+                  </p>
+                )}
+                <button className="primary" disabled={busy}>
+                  {action === 'cancel' ? 'Confirm cancellation' : 'Send refund request'}
+                </button>
+                <button type="button" onClick={() => setAction(undefined)}>
+                  Go back
+                </button>
+              </form>
+            ) : (
+              <button
+                className="subtle full"
+                disabled={busy}
+                onClick={() => setAction(pending ? 'cancel' : 'request')}
+              >
+                {pending ? 'Cancel order' : 'Request refund'}
+              </button>
+            )}
+          </div>
         )}
         <div className="row receiptActions">
           {order.status !== 'exited' && (

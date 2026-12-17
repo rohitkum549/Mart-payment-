@@ -21,6 +21,8 @@ export function ShopperAccount({
   close: () => void;
   done: () => void;
 }) {
+  const [recover, setRecover] = useState(false);
+  const [savedKey, setSavedKey] = useState('');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,6 +32,16 @@ export function ShopperAccount({
     setError('');
     const data = new FormData(event.currentTarget);
     try {
+      if (recover) {
+        const result = await swiftcart.recovery(
+          String(data.get('password')),
+          session.shopper ? undefined : String(data.get('username')).trim(),
+          session.shopper ? undefined : String(data.get('key')).trim(),
+        );
+        setSavedKey(result.key);
+        setBusy(false);
+        return;
+      }
       if (session.shopper) await swiftcart.signOutShopper();
       else
         await swiftcart.authenticateShopper(
@@ -43,6 +55,67 @@ export function ShopperAccount({
       setBusy(false);
     }
   }
+  if (recover)
+    return (
+      <Modal
+        title={
+          savedKey
+            ? 'Save your recovery key'
+            : session.shopper
+              ? 'Create a recovery key'
+              : 'Reset password'
+        }
+        onClose={close}
+      >
+        {savedKey ? (
+          <div className="shopperForm">
+            <p>
+              {session.shopper
+                ? 'Key created.'
+                : 'Password changed. Sign in with your new password.'}{' '}
+              Keep this new key private. It replaces any previous key and will only be shown once.
+            </p>
+            <code style={{ overflowWrap: 'anywhere' }}>{savedKey}</code>
+            <button className="primary" onClick={close}>
+              I saved my key
+            </button>
+          </div>
+        ) : (
+          <form className="shopperForm" onSubmit={submit}>
+            {session.shopper ? (
+              <p>Confirm your password. Creating a key replaces any earlier one.</p>
+            ) : (
+              <>
+                <p>Use the key saved from My account. Resetting signs you out on all devices.</p>
+                <label>
+                  Username
+                  <input required name="username" autoComplete="username" />
+                </label>
+                <label>
+                  Recovery key
+                  <input required name="key" type="password" autoComplete="off" />
+                </label>
+              </>
+            )}
+            <label>
+              {session.shopper ? 'Current password' : 'New password'}
+              <input
+                name="password"
+                type="password"
+                autoComplete={session.shopper ? 'current-password' : 'new-password'}
+                required
+                minLength={10}
+                maxLength={128}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>
+              {session.shopper ? 'Generate key' : 'Reset password'}
+            </button>
+          </form>
+        )}
+      </Modal>
+    );
   return (
     <Modal
       title={
@@ -106,6 +179,19 @@ export function ShopperAccount({
               {creating ? 'Already have an account? Sign in' : 'Create shopper account'}
             </button>
           </>
+        )}
+        {!creating && (
+          <button
+            className="accountText"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setRecover(true);
+              setError('');
+            }}
+          >
+            {session.shopper ? 'Create recovery key' : 'Forgot password?'}
+          </button>
         )}
         {error && (
           <p role="alert" className="alert">

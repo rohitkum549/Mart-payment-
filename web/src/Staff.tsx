@@ -28,6 +28,7 @@ import {
 } from '../../shared/client';
 import Scanner from './Scanner';
 import './staff.css';
+import { Applications, Platform, Management } from './Operations';
 import { itemLabel, offerLabel } from '../../shared/labels.js';
 
 type StaffProps = { session: Session; refresh: () => Promise<void> };
@@ -51,11 +52,13 @@ function Login({ session, refresh }: StaffProps) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function login(username: string, password: string) {
+  const [applying, setApplying] = useState(false);
+  if (applying) return <Applications close={() => setApplying(false)} />;
+  async function login(username: string, password: string, platform = false) {
     setBusy(true);
     setError('');
     try {
-      await swiftcart.login(username.trim(), password);
+      await swiftcart.login(username.trim(), password, platform);
       await refresh();
     } catch (err) {
       setError(message(err));
@@ -67,7 +70,7 @@ function Login({ session, refresh }: StaffProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    void login(String(data.get('username')), String(data.get('password')));
+    void login(String(data.get('username')), String(data.get('password')), data.has('platform'));
   }
 
   return (
@@ -77,7 +80,7 @@ function Login({ session, refresh }: StaffProps) {
           <LockKeyhole />
         </div>
         <h1>Staff sign in</h1>
-        <p>Use the account issued by your store.</p>
+        <p>Use your branch or platform credentials.</p>
         <label>
           Username
           <input required name="username" autoComplete="username" />
@@ -86,9 +89,16 @@ function Login({ session, refresh }: StaffProps) {
           Password
           <input required name="password" type="password" autoComplete="current-password" />
         </label>
+        <label className="st-check">
+          <input name="platform" type="checkbox" />
+          Platform operator
+        </label>
         <Warning text={error} />
         <button className="st-btn" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+        <button type="button" className="st-btn st-light" onClick={() => setApplying(true)}>
+          Register a mart or track application
         </button>
       </form>
       {session.demo && (
@@ -117,6 +127,13 @@ function Login({ session, refresh }: StaffProps) {
               ))}
             </div>
           ))}
+          <button
+            className="st-btn st-light"
+            disabled={busy}
+            onClick={() => login('operator', 'swiftcart', true)}
+          >
+            Platform dashboard
+          </button>
         </aside>
       )}
     </section>
@@ -560,6 +577,10 @@ function Transfers() {
               {new Date(r.paidAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
             </strong>
             <small>Order {r.id}</small>
+            <small>
+              Fee {money(r.commission)} ({r.bps / 100}%) · Mart {money(r.martAmount)}
+            </small>
+            {r.resolution !== 'open' && <small>Order · {r.resolution}</small>}
             {r.transferId && <small>Transfer {r.transferId}</small>}
             {r.checkedAt && (
               <small>
@@ -741,6 +762,8 @@ export default function Staff({ session, refresh }: StaffProps) {
     <main className="staff">
       {!staff ? (
         <Login session={session} refresh={refresh} />
+      ) : staff.role === 'platform' ? (
+        <Platform logout={logout} username={staff.username} error={error} />
       ) : (
         <div key={staff.username}>
           <div className="st-heading st-account">
@@ -759,6 +782,7 @@ export default function Staff({ session, refresh }: StaffProps) {
           <Warning text={error} />
           {staff.role === 'admin' ? (
             <>
+              <Management store={staff.store} refresh={refresh} />
               <div className="st-layout">
                 <Catalogue store={staff.store} refresh={refresh} showLabel={setLabel} />
                 <StoreSign

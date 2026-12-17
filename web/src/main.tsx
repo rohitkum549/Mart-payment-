@@ -305,6 +305,17 @@ function App() {
   function change(item: Product, delta: number, offerCode?: string): boolean {
     if (busy) return false;
     const quantity = cart.quantities[item.barcode] || 0;
+    if (
+      delta > 0 &&
+      quantity + delta <= 99 &&
+      item.stock != null &&
+      quantity + delta > item.stock
+    ) {
+      setNotice(
+        item.stock === 0 ? 'Sold out at this mart.' : 'Only ' + item.stock + ' packs available.',
+      );
+      return false;
+    }
     if (lines.length >= 100 && delta > 0 && !quantity) {
       setNotice('Maximum 100 different products per basket.');
       return false;

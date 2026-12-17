@@ -27,7 +27,12 @@ type CartActions = { change: (item: Product, delta: number, offerCode?: string) 
 function Quantity({ item, quantity, change }: CartActions & { item: Product; quantity: number }) {
   if (!quantity)
     return (
-      <button className="add" aria-label={'Add ' + item.name} onClick={() => change(item, 1)}>
+      <button
+        className="add"
+        disabled={item.stock === 0}
+        aria-label={'Add ' + item.name}
+        onClick={() => change(item, 1)}
+      >
         <Plus size={19} />
       </button>
     );
@@ -39,7 +44,7 @@ function Quantity({ item, quantity, change }: CartActions & { item: Product; qua
       {quantity}
       <button
         aria-label={'Increase ' + item.name}
-        disabled={quantity >= 99}
+        disabled={quantity >= 99 || quantity >= (item.stock ?? 99)}
         onClick={() => change(item, 1)}
       >
         <Plus size={15} />
@@ -107,7 +112,14 @@ function Catalogue({ store, change, lines }: CartActions & { store: Store; lines
             <button className="productInfo" onClick={() => setDetail(p)}>
               <Photo item={p} />
               <strong>{p.name}</strong>
-              <small>{p.pack}</small>
+              <small>
+                {p.pack}
+                {p.stock === 0
+                  ? ' · Sold out'
+                  : p.stock != null && p.stock <= 5
+                    ? ' · ' + p.stock + ' left'
+                    : ''}
+              </small>
             </button>
             <div className="between">
               <b>{money(p.price)}</b>
