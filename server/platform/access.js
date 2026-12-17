@@ -60,6 +60,7 @@ export function authProvider(env, send = fetch) {
     return response.json();
   }
   return {
+    settings: () => call('/settings'),
     signIn: (action, credentials) =>
       call(action === 'register' ? '/signup' : '/token?grant_type=password', credentials),
     verify: (token) => call('/user', undefined, token),

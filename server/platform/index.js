@@ -11,11 +11,12 @@ import { createPlatform } from './app.js';
 import { expireOrders } from './orders.js';
 
 const env = process.env;
-const { stage, demo, routeAccounts } = deploymentConfig(env, { platform: true });
+const { stage, demo, routeAccounts, posKeys } = deploymentConfig(env, { platform: true });
 const db = database(env);
 const ctx = {
   demo,
   routeAccounts,
+  posKeys,
   tx: db.tx,
   provider: authProvider(env),
   secureCookies: stage !== 'local',
