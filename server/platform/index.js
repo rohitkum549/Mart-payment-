@@ -5,6 +5,7 @@ import swagger from 'swagger-ui-express';
 import { parse } from 'yaml';
 import { deploymentConfig } from '../merchant.js';
 import { createPayments } from '../payments.js';
+import { databaseTarget } from './schema.js';
 import { database } from './database.js';
 import { authProvider } from './access.js';
 import { createPlatform } from './app.js';
@@ -18,6 +19,7 @@ const ctx = {
   routeAccounts,
   posKeys,
   tx: db.tx,
+  target: databaseTarget(env.MART_DATABASE_URL),
   provider: authProvider(env),
   secureCookies: stage !== 'local',
   behindProxy: env.SWIFTCART_BEHIND_PROXY === '1',

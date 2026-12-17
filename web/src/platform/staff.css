@@ -629,3 +629,34 @@
     flex: 1 0 auto;
   }
 }
+
+.staff-app .desk-database {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: center;
+  margin: 18px 4px;
+  color: #075b43;
+  font-size: 0.9rem;
+}
+.desk-database div {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.desk-database span {
+  color: #486257;
+}
+.desk-database code {
+  color: #054b36;
+  font-weight: 700;
+}
+@media (max-width: 700px) {
+  .staff-app .desk-database {
+    grid-template-columns: auto 1fr;
+    gap: 8px 12px;
+  }
+  .desk-database div:last-child {
+    grid-column: 2;
+  }
+}
