@@ -1,6 +1,10 @@
+import { registerPlatform } from './platform.js';
+import { registerActions } from './actions.js';
+import { ensureOpen } from './operations-db.js';
+import { expireHolds } from './stock.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
-import { catalogue, databaseMode, getStore, openDatabase, saveProduct } from './db.js';
+import { transaction, catalogue, databaseMode, getStore, openDatabase, saveProduct } from './db.js';
 import { registerSessions, guest, staff } from './auth.js';
 import { history, paymentEvent, registerOrders } from './orders.js';
 import { checkRadius, RequestError, requireThat, storeCode } from './validation.js';
@@ -12,6 +16,7 @@ export function createApp({
   secureCookies = !demo,
   demoGps = false,
   routeAccounts = {},
+  allowRefunds = false,
 } = {}) {
   if (!demo && !payments?.keyId) throw new Error('Merchant mode requires a payment provider.');
   const requireLocation = !demo || demoGps;
@@ -31,6 +36,7 @@ export function createApp({
 
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    expireHolds(db);
     next();
   });
   // The provider signs the exact body bytes. This must precede JSON parsing.
@@ -57,7 +63,7 @@ export function createApp({
     next();
   });
 
-  registerSessions(app, {
+  const throttle = registerSessions(app, {
     db,
     demo,
     requireLocation,
@@ -65,10 +71,13 @@ export function createApp({
     history: (id) => history(db, id),
   });
 
+  registerPlatform(app, { db, demo, throttle, routeAccounts });
+  registerActions(app, { db, demo, payments, allowRefunds });
   app.post('/api/store', (req, res) => {
     const session = guest(req);
     requireThat(demo || session.shopper, 401, 'Sign in to choose your mart.');
     const store = getStore(db, storeCode(req.body.code));
+    ensureOpen(db, store.code);
     checkRadius(store, req.body.position, requireLocation);
     const expires = Date.now() + 2 * 60 * 60 * 1000;
     db.prepare('UPDATE guests SET code=?, visitExpires=? WHERE id=?').run(
@@ -87,7 +96,7 @@ export function createApp({
   app.put('/api/products/:barcode', (req, res) => {
     const user = staff(req, 'admin');
     requireThat(req.params.barcode === req.body.barcode, 400, 'Product barcodes must match.');
-    saveProduct(db, user.code, req.body);
+    transaction(db, () => saveProduct(db, user.code, req.body));
     res.json({ ok: true });
   });
 

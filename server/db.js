@@ -1,3 +1,4 @@
+import { operationsSchema, savePlatform } from './operations-db.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -82,6 +83,19 @@ export function openDatabase(mode, dbPath = resolve('.data', mode + '.sqlite')) 
       const config = db.prepare('SELECT mode FROM settings').get();
       if (config && config.mode !== mode)
         throw new Error('Database belongs to a different payment mode.');
+      operationsSchema(db);
+      if (mode === 'demo' && !db.prepare('SELECT 1 FROM operators LIMIT 1').get())
+        savePlatform(db, 'operator', 'swiftcart', true);
+      // Preserve all existing counts and only initialise packs predating inventory.
+      db.prepare('INSERT OR IGNORE INTO stock SELECT code,barcode,? FROM products').run(
+        mode === 'demo' ? 100 : 0,
+      );
+      // An earlier checkout has no stock hold. Retire it before accepting new
+      // sales. A subsequent capture must enter the same late-payment review.
+      db.exec(`INSERT INTO terms(orderId,bps,commission,martAmount,state,reason)
+        SELECT id,0,0,total,'cancelled','Checkout closed during inventory upgrade'
+        FROM orders o WHERE o.status='pending' AND NOT EXISTS
+        (SELECT 1 FROM terms t WHERE t.orderId=o.id)`);
       if (config) {
         if (mode === 'demo') upgradeDemoLabels(db);
         return;
@@ -126,19 +140,29 @@ export function getStore(db, code) {
 export function catalogue(db, store, showInactive = false) {
   const { code, name, address } = store;
   const products = db
-    .prepare('SELECT data FROM products WHERE code=? ORDER BY rowid')
+    .prepare(
+      'SELECT data,units FROM products p JOIN stock s USING(code,barcode) WHERE p.code=? ORDER BY p.rowid',
+    )
     .all(code)
-    .map((row) => JSON.parse(row.data))
+    .map((row) => ({ ...JSON.parse(row.data), stock: row.units }))
     .filter((item) => item.active || showInactive);
   return { code, name, address, products };
 }
 
-export function saveProduct(db, code, input) {
+export function saveProduct(db, code, input, initialStock) {
   const item = product(input);
+  const units =
+    initialStock ?? (db.prepare('SELECT mode FROM settings').get().mode === 'demo' ? 100 : 0);
+  requireThat(
+    Number.isInteger(units) && units >= 0 && units <= 10000000,
+    400,
+    'Invalid opening stock.',
+  );
   db.prepare(
     `INSERT INTO products VALUES (?, ?, ?)
     ON CONFLICT(code, barcode) DO UPDATE SET data=excluded.data`,
   ).run(code, item.barcode, JSON.stringify(item));
+  db.prepare('INSERT OR IGNORE INTO stock VALUES(?,?,?)').run(code, item.barcode, units);
 }
 
 function writeStore(db, input) {
@@ -148,7 +172,7 @@ function writeStore(db, input) {
     ON CONFLICT(code) DO UPDATE SET name=excluded.name, address=excluded.address,
       latitude=excluded.latitude, longitude=excluded.longitude, radius=excluded.radius`,
   ).run(code, name, address, latitude, longitude, radius);
-  for (const item of products) saveProduct(db, code, item);
+  for (const item of products) saveProduct(db, code, item, item.stock);
 }
 
 export function saveStore(db, input) {

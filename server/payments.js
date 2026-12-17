@@ -63,8 +63,10 @@ export function createPayments({
 
   return {
     keyId,
-    async createOrder({ id, total, account }) {
+    async createOrder({ id, total, account, martAmount = total }) {
       if (
+        !validTotal(martAmount) ||
+        martAmount > total ||
         typeof account !== 'string' ||
         !/^acc_[A-Za-z0-9]{1,64}$/.test(account) ||
         !validTotal(total) ||
@@ -79,7 +81,7 @@ export function createPayments({
         currency: 'INR',
         receipt: id,
         partial_payment: false,
-        transfers: [{ account, amount: total, currency: 'INR' }],
+        transfers: [{ account, amount: martAmount, currency: 'INR' }],
       });
       if (
         order?.entity !== 'order' ||
@@ -92,6 +94,28 @@ export function createPayments({
         throw new Error('Unexpected payment order response.');
       }
       return order.id;
+    },
+
+    async refund({ paymentId, id, total }, lookup = false) {
+      if (!/^pay_[a-zA-Z0-9_-]+$/.test(paymentId) || !validTotal(total))
+        throw Error('Invalid refund.');
+      const path = '/payments/' + paymentId + '/refund';
+      const result = lookup
+        ? await request(path + 's')
+        : await request(path, { amount: total, receipt: id, reverse_all: true });
+      const matches = lookup ? result.items?.filter((r) => r.receipt === id) : [result];
+      const r = matches?.[0];
+      if (
+        matches?.length !== 1 ||
+        r?.entity !== 'refund' ||
+        r.receipt !== id ||
+        r.payment_id !== paymentId ||
+        r.amount !== total ||
+        r.currency !== 'INR' ||
+        !/^rfnd_[A-Za-z0-9_-]+$/.test(r.id)
+      )
+        throw Error('Unverified refund.');
+      return { id: r.id, status: r.status };
     },
 
     async transfers(paymentId) {

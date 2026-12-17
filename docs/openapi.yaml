@@ -1,12 +1,12 @@
 openapi: 3.0.3
 info:
   title: SwiftCart
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Same-origin JSON. Money is INR paise, tax inclusive. Times are UTC ISO 8601.
     Start with GET /session. Register or sign in through /shopper before entering a merchant store. Staff has a separate cookie.
     Non-2xx JSON contains a human-readable error. 400 invalid input, 401 missing login,
-    403 permission or radius, 404 unknown resource, 409 conflict, 429 throttling, 502 upstream.
+    403 permission or radius, 404 unknown resource, 409 conflict, 429 throttling, 502 upstream, 503 merchant configuration unavailable.
 servers: [{url: /api}]
 security: [{guest: []}]
 paths:
@@ -40,10 +40,10 @@ paths:
                   staff:
                     type: object
                     nullable: true
-                    required: [role, username, store]
+                    required: [role, username]
                     properties:
                       username: {type: string}
-                      role: {type: string, enum: [admin, exit]}
+                      role: {type: string, enum: [admin, exit, platform]}
                       store: {$ref: '#/components/schemas/Store'}
         default: {$ref: '#/components/responses/Error'}
   /shopper:
@@ -91,6 +91,10 @@ paths:
                     total: {type: integer}
                     status: {type: string, enum: [simulated, pending, processed, held, settled, review, reversed, failed, legacy]}
                     checkedAt: {type: string, format: date-time, nullable: true}
+                    bps: {type: integer}
+                    commission: {type: integer, description: Original fee in paise}
+                    martAmount: {type: integer, description: Original routed amount in paise}
+                    resolution: {type: string}
                     transferId: {type: string, nullable: true}
         default: {$ref: '#/components/responses/Error'}
   /store:
@@ -204,7 +208,7 @@ paths:
     post:
       operationId: login
       security: []
-      summary: Authenticate a pre-provisioned branch staff member, then refresh session
+      summary: Sign into branch staff or the separate platform account
       requestBody:
         required: true
         content:
@@ -215,6 +219,7 @@ paths:
               properties:
                 username: {type: string}
                 password: {type: string, format: password}
+                platform: {type: boolean, default: false}
       responses:
         '200': {description: Staff cookie issued}
         default: {$ref: '#/components/responses/Error'}
@@ -259,6 +264,165 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Order'}
         default: {$ref: '#/components/responses/Error'}
+  /platform:
+    get:
+      operationId: dashboard
+      summary: Platform-only overview with applications, branch finances and recent audit events
+      security: [{staff: []}]
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dashboard'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications:
+    post:
+      operationId: apply
+      summary: Submit a new mart for review
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Application'}
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationReceipt'}
+        default: {$ref: '#/components/responses/Error'}
+  /applications/{id}:
+    get:
+      operationId: applicationStatus
+      summary: Check status using a private application receipt
+      security: []
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationStatus'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: reviewApplication
+      summary: Platform approval or rejection of a pending branch
+      security: [{staff: []}]
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Decision'}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Acknowledgement'}
+        default: {$ref: '#/components/responses/Error'}
+  /branches/{code}:
+    put:
+      operationId: configureBranch
+      summary: Set commission and availability for future checkouts
+      security: [{staff: []}]
+      parameters: [{in: path, name: code, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Terms'}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Acknowledgement'}
+        default: {$ref: '#/components/responses/Error'}
+  /attendants:
+    post:
+      operationId: addAttendant
+      summary: Create a new exit checker for the signed-in manager’s branch
+      security: [{staff: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExitLogin'}
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Acknowledgement'}
+        default: {$ref: '#/components/responses/Error'}
+  /stock/{barcode}:
+    put:
+      operationId: adjustStock
+      summary: Set available packs after comparing the expected count
+      security: [{staff: []}]
+      parameters: [{in: path, name: barcode, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StockAdjustment'}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Acknowledgement'}
+        default: {$ref: '#/components/responses/Error'}
+  /refunds:
+    get:
+      operationId: refundQueue
+      summary: List unresolved refunds for the manager’s branch
+      security: [{staff: []}]
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/RefundCase'}}
+        default: {$ref: '#/components/responses/Error'}
+  /orders/{id}/action:
+    post:
+      operationId: orderAction
+      summary: Owner cancels or requests a refund. Branch manager approves, declines or checks status.
+      security: [{guest: []}, {staff: []}]
+      parameters: [{in: path, name: id, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderAction'}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Resolution'}
+        default: {$ref: '#/components/responses/Error'}
+  /recovery:
+    post:
+      operationId: recovery
+      summary: Issue using the current password or reset using username, recovery key and new password
+      security: [{}, {guest: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Recovery'}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NewKey'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     guest: {type: apiKey, in: cookie, name: guest}
@@ -280,6 +444,143 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Order'}
   schemas:
+    Acknowledgement:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+    Application:
+      type: object
+      required: [code, name, address, latitude, longitude, radius, email, username, password]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        address: {type: string}
+        latitude: {type: number}
+        longitude: {type: number}
+        radius: {type: integer}
+        email: {type: string, format: email}
+        username: {type: string}
+        password: {type: string, format: password, writeOnly: true, minLength: 12, maxLength: 128}
+    ApplicationReceipt:
+      type: object
+      required: [id, status]
+      properties:
+        id: {type: string}
+        status: {type: string, enum: [pending]}
+    ApplicationStatus:
+      type: object
+      required: [status, code, reason]
+      properties:
+        status: {type: string, enum: [pending, approved, rejected]}
+        code: {type: string}
+        reason: {type: string, nullable: true}
+    Decision:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [approve, reject]}
+        reason: {type: string, description: Required for rejection}
+    Terms:
+      type: object
+      required: [suspended, bps]
+      properties:
+        suspended: {type: boolean}
+        bps: {type: integer, minimum: 0, maximum: 9999}
+    ExitLogin:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password, writeOnly: true, minLength: 12, maxLength: 128}
+    StockAdjustment:
+      type: object
+      required: [units, expected, reason]
+      properties:
+        units: {type: integer, minimum: 0, maximum: 10000000, description: Available packs excluding current reservations}
+        expected: {type: integer, minimum: 0}
+        reason: {type: string, maxLength: 100}
+    Recovery:
+      type: object
+      required: [action, password]
+      properties:
+        action: {type: string, enum: [issue, reset]}
+        username: {type: string}
+        password: {type: string, format: password, minLength: 10, maxLength: 128}
+        key: {type: string, writeOnly: true, description: Required with username for reset}
+    NewKey:
+      type: object
+      required: [key]
+      properties:
+        key: {type: string, description: Save privately. This replaces the previous recovery key.}
+    OrderAction:
+      type: object
+      required: [action]
+      properties:
+        action: {type: string, enum: [cancel, request, approve, decline, check]}
+        reason: {type: string, description: Required for request and decline}
+    Resolution:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [requested, cancelled, declined, review, processing, refunded]}
+    RefundCase:
+      type: object
+      required: [id, items, total, paidAt, reason, state, late, refundId]
+      properties:
+        id: {type: string}
+        items: {type: array, items: {type: object}}
+        total: {type: integer}
+        paidAt: {type: string}
+        reason: {type: string}
+        state: {type: string, enum: [requested, processing, review]}
+        late: {type: boolean}
+        refundId: {type: string, nullable: true}
+    BranchSummary:
+      type: object
+      required: [code, name, address, orders, gross, commission, refunded, refundCases, empty, suspended, bps]
+      properties:
+        code: {type: string}
+        name: {type: string}
+        address: {type: string}
+        orders: {type: integer}
+        gross: {type: integer, description: Captured value less completed refunds}
+        commission: {type: integer}
+        refunded: {type: integer}
+        refundCases: {type: integer}
+        empty: {type: integer}
+        suspended: {type: boolean}
+        bps: {type: integer}
+    ApplicationReview:
+      type: object
+      required: [id, code, name, address, latitude, longitude, radius, email, username, createdAt]
+      properties:
+        id: {type: string}
+        code: {type: string}
+        name: {type: string}
+        address: {type: string}
+        latitude: {type: number}
+        longitude: {type: number}
+        radius: {type: integer}
+        email: {type: string}
+        username: {type: string}
+        createdAt: {type: string}
+    Activity:
+      type: object
+      required: [id, actor, event, subject, createdAt]
+      properties:
+        id: {type: integer}
+        actor: {type: string}
+        event: {type: string}
+        subject: {type: string}
+        createdAt: {type: string}
+    Dashboard:
+      type: object
+      required: [applications, branches, activity]
+      properties:
+        applications: {type: array, items: {$ref: '#/components/schemas/ApplicationReview'}}
+        branches: {type: array, items: {$ref: '#/components/schemas/BranchSummary'}}
+        activity: {type: array, items: {$ref: '#/components/schemas/Activity'}}
     Position:
       type: object
       description: Required on entry and checkout when requireLocation is true
@@ -305,6 +606,7 @@ components:
             code: {type: string, pattern: '^[A-Z0-9_-]{1,32}$'}
             price: {type: integer, minimum: 1, description: Discounted unit price below regular price}
             expiresAt: {type: string, format: date-time}
+        stock: {type: integer, minimum: 0, readOnly: true}
         active: {type: boolean}
         image: {type: integer, minimum: 0, maximum: 8, nullable: true}
     Store:
@@ -325,12 +627,16 @@ components:
         storeName: {type: string}
         address: {type: string}
         createdAt: {type: string, format: date-time}
-        status: {type: string, enum: [pending, paid, exited]}
+        status: {type: string, enum: [pending, paid, exited, cancelled, requested, processing, review, refunded]}
         total: {type: integer}
         demo: {type: boolean}
         providerOrderId: {type: string, nullable: true}
         keyId: {type: string, nullable: true, description: Public Razorpay checkout key}
         paymentId: {type: string, nullable: true}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        refundEligible: {type: boolean, description: Full pre-exit refund can be requested for this bill}
+        reason: {type: string, nullable: true}
+        refundId: {type: string, nullable: true}
         token: {type: string, nullable: true, description: Opaque exit QR value issued after capture}
         paidAt: {type: string, format: date-time, nullable: true}
         exitedAt: {type: string, format: date-time, nullable: true}

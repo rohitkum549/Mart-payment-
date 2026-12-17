@@ -1,10 +1,14 @@
+import { resolved, terms } from './actions.js';
+import { ensureOpen, priceSplit } from './operations-db.js';
+import { expireHolds, reserve } from './stock.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { destination, report } from './settlements.js';
 import { guest, staff } from './auth.js';
 import { getStore, transaction } from './db.js';
 import { checkRadius, checkout, RequestError, requireThat, text } from './validation.js';
 
-function publicOrder({ guest, basket, exitedBy, items, ...order }) {
+function publicOrder(db, row) {
+  const { guest, basket, exitedBy, items, ...order } = resolved(db, row);
   return { ...order, demo: !order.providerOrderId, items: JSON.parse(items) };
 }
 
@@ -12,7 +16,7 @@ export function history(db, guestId) {
   return db
     .prepare('SELECT * FROM orders WHERE guest=? ORDER BY createdAt DESC, rowid DESC')
     .all(guestId)
-    .map(publicOrder);
+    .map((row) => publicOrder(db, row));
 }
 
 function freezeBasket(db, code, lines) {
@@ -53,6 +57,8 @@ function ownedOrder(db, id, guestId) {
 // Push (webhook) and pull (payment lookup) may arrive in any order.
 // Only the first matching capture mints a token. Never reopen an exited bill.
 function capture(db, id, paymentId) {
+  // An upstream lookup can finish after the deadline even if it started in time.
+  expireHolds(db);
   return transaction(db, () => {
     const duplicate = db.prepare('SELECT id FROM orders WHERE paymentId=?').get(paymentId);
     requireThat(!duplicate || duplicate.id === id, 409, 'Payment already linked to another bill.');
@@ -60,6 +66,13 @@ function capture(db, id, paymentId) {
       `UPDATE orders SET status='paid', token=?, paymentId=?, paidAt=?
       WHERE id=? AND status='pending'`,
     ).run(randomBytes(12).toString('hex').toUpperCase(), paymentId, new Date().toISOString(), id);
+    // If capture arrived after the hold ended, it is a refund case, never an exit.
+    db.prepare(
+      `UPDATE terms SET expires=NULL,
+      late=CASE WHEN state='cancelled' THEN 1 ELSE late END,
+      reason=CASE WHEN state='cancelled' THEN 'Payment arrived after cancellation' ELSE reason END,
+      state=CASE WHEN state='cancelled' THEN 'requested' ELSE state END WHERE orderId=?`,
+    ).run(id);
     const order = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
     requireThat(order.paymentId === paymentId, 409, 'Bill already has a different payment.');
     return order;
@@ -111,6 +124,7 @@ export function registerOrders(app, { demo, db, payments, requireLocation, route
       'Re-enter the store to check out.',
     );
     const store = getStore(db, code);
+    ensureOpen(db, code);
     checkRadius(store, req.body.position, requireLocation);
     const basket = JSON.stringify({ code, items });
     const key = guestId + ':' + requestId;
@@ -125,17 +139,38 @@ export function registerOrders(app, { demo, db, payments, requireLocation, route
         'This request ID was used for a different cart.',
       );
       // An old pending payment must not bypass a price change or product withdrawal.
-      if (existing?.status === 'pending') freezeBasket(db, code, items);
-      return res.json(publicOrder(existing ?? (await active.result)));
+      if (existing?.status === 'pending') {
+        requireThat(
+          terms(db, existing.id)?.state === 'open',
+          409,
+          'Checkout expired. Start a new basket.',
+        );
+        freezeBasket(db, code, items);
+      }
+      return res.json(publicOrder(db, existing ?? (await active.result)));
     }
 
     const frozen = transaction(db, () => freezeBasket(db, code, items));
+    const split = priceSplit(db, code, frozen.total);
+    for (const line of items) {
+      const row = db
+        .prepare('SELECT units FROM stock WHERE code=? AND barcode=?')
+        .get(code, line.barcode);
+      requireThat(row && row.units >= line.quantity, 409, 'Insufficient stock. Review your cart.');
+    }
     const account = demo ? 'demo:' + code : destination(routeAccounts, code);
     const id = randomUUID();
     const result = (async () => {
       const providerOrderId = demo
         ? null
-        : await providerRequest(() => payments.createOrder({ id, total: frozen.total, account }));
+        : await providerRequest(() =>
+            payments.createOrder({
+              id,
+              total: frozen.total,
+              account,
+              martAmount: split.martAmount,
+            }),
+          );
       if (!demo) {
         requireThat(
           typeof providerOrderId === 'string' && /^order_[A-Za-z0-9_-]+$/.test(providerOrderId),
@@ -167,12 +202,14 @@ export function registerOrders(app, { demo, db, payments, requireLocation, route
           account,
           demo ? 'simulated' : 'pending',
         );
+        ensureOpen(db, code);
+        reserve(db, id, code, items, split);
         return ownedOrder(db, id, guestId);
       });
     })();
     inFlight.set(key, { result, basket });
     try {
-      res.json(publicOrder(await result));
+      res.json(publicOrder(db, await result));
     } finally {
       inFlight.delete(key);
     }
@@ -187,13 +224,15 @@ export function registerOrders(app, { demo, db, payments, requireLocation, route
       );
       if (paymentId) capture(db, row.id, paymentId);
     }
-    res.json(publicOrder(ownedOrder(db, row.id, guestId)));
+    res.json(publicOrder(db, ownedOrder(db, row.id, guestId)));
   });
 
   app.post('/api/orders/:id/simulate', (req, res) => {
     requireThat(demo, 404, 'Simulation is disabled.');
     const order = ownedOrder(db, req.params.id, guest(req).owner);
     if (order.status === 'pending') {
+      requireThat(terms(db, order.id)?.state === 'open', 409, 'Checkout expired or cancelled.');
+      ensureOpen(db, order.code);
       freezeBasket(db, order.code, JSON.parse(order.basket).items);
     }
     if (requireLocation && order.status === 'pending') {
@@ -205,7 +244,7 @@ export function registerOrders(app, { demo, db, payments, requireLocation, route
       );
       checkRadius(getStore(db, order.code), req.body.position, true);
     }
-    res.json(publicOrder(capture(db, order.id, 'demo_' + order.id)));
+    res.json(publicOrder(db, capture(db, order.id, 'demo_' + order.id)));
   });
 
   app.post('/api/exit', (req, res) => {
@@ -217,12 +256,13 @@ export function registerOrders(app, { demo, db, payments, requireLocation, route
       const row = lookup.get(token, user.code);
       requireThat(row, 404, 'Paid bill not found for this store.');
       requireThat(row.status === 'paid', 409, 'This bill has already been used for exit.');
+      requireThat(resolved(db, row).status === 'paid', 409, 'Exit blocked for a refund.');
       if (!req.body.confirm) return row;
       db.prepare(
         `UPDATE orders SET status='exited', exitedAt=?, exitedBy=? WHERE id=? AND status='paid'`,
       ).run(new Date().toISOString(), user.username, row.id);
       return lookup.get(token, user.code);
     });
-    res.json(publicOrder(order));
+    res.json(publicOrder(db, order));
   });
 }

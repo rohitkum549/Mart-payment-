@@ -13,8 +13,9 @@ export function destination(accounts, code) {
 export function report(db, code) {
   return db
     .prepare(
-      `SELECT o.id, o.total, o.paidAt, COALESCE(r.status,'legacy') AS status,
-      r.transferId, r.checkedAt FROM orders o LEFT JOIN order_routes r ON o.id=r.orderId
+      `SELECT o.id, o.total, o.paidAt, COALESCE(t.bps,0) bps, COALESCE(t.commission,0) commission,
+      COALESCE(t.martAmount,o.total) martAmount, COALESCE(t.state,'open') resolution, COALESCE(r.status,'legacy') AS status,
+      r.transferId, r.checkedAt FROM orders o LEFT JOIN order_routes r ON o.id=r.orderId LEFT JOIN terms t ON t.orderId=o.id
       WHERE o.code=? AND o.paidAt IS NOT NULL ORDER BY o.paidAt DESC, o.rowid DESC LIMIT 50`,
     )
     .all(code);
@@ -51,8 +52,8 @@ function classify(route, transfers) {
 export async function reconcile(db, payments, limit = 100) {
   const rows = db
     .prepare(
-      `SELECT r.*, o.paymentId, o.providerOrderId, o.total
-    FROM order_routes r JOIN orders o ON o.id=r.orderId
+      `SELECT r.*, o.paymentId, o.providerOrderId, COALESCE(t.martAmount,o.total) AS total
+    FROM order_routes r JOIN orders o ON o.id=r.orderId LEFT JOIN terms t ON t.orderId=o.id
     WHERE o.paidAt IS NOT NULL AND o.keyId=? AND o.providerOrderId IS NOT NULL
     ORDER BY r.checkedAt, o.paidAt LIMIT ?`,
     )

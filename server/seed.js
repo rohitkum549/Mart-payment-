@@ -29,6 +29,7 @@ function products(priceIndex) {
       image,
       offer,
       price: row[priceIndex] * 100,
+      stock: 100,
       active: true,
     };
   });
