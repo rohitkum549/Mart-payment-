@@ -25,7 +25,13 @@
     "merchant:check": "node server/verify-merchant.js",
     "backup": "node server/snapshot.js backup",
     "restore": "node server/snapshot.js restore",
-    "test:deploy": "bash scripts/rehearse.sh"
+    "test:deploy": "bash scripts/rehearse.sh",
+    "start:platform": "node server/platform/index.js",
+    "build:platform": "tsc --noEmit && vite build --mode platform",
+    "dev:platform": "vite --mode platform",
+    "platform:migrate": "node scripts/platform-migrate.js",
+    "platform:local": "bash scripts/platform-local.sh",
+    "test:platform": "bash scripts/platform-tests.sh"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
@@ -33,6 +39,7 @@
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
     "lucide-react": "^1.92.0",
+    "pg": "^8.23.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
