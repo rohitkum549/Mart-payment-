@@ -18,9 +18,18 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { money } from './shared';
-import { swiftcart, type Order, type Product, type Session, type Store } from '../../shared/client';
+import {
+  swiftcart,
+  type Order,
+  type Product,
+  type Session,
+  type Settlement,
+  type Store,
+} from '../../shared/client';
 import Scanner from './Scanner';
 import './staff.css';
+import { Applications, Platform, Management } from './Operations';
+import { itemLabel, offerLabel } from '../../shared/labels.js';
 
 type StaffProps = { session: Session; refresh: () => Promise<void> };
 
@@ -43,11 +52,13 @@ function Login({ session, refresh }: StaffProps) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function login(username: string, password: string) {
+  const [applying, setApplying] = useState(false);
+  if (applying) return <Applications close={() => setApplying(false)} />;
+  async function login(username: string, password: string, platform = false) {
     setBusy(true);
     setError('');
     try {
-      await swiftcart.login(username.trim(), password);
+      await swiftcart.login(username.trim(), password, platform);
       await refresh();
     } catch (err) {
       setError(message(err));
@@ -59,7 +70,7 @@ function Login({ session, refresh }: StaffProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    void login(String(data.get('username')), String(data.get('password')));
+    void login(String(data.get('username')), String(data.get('password')), data.has('platform'));
   }
 
   return (
@@ -69,7 +80,7 @@ function Login({ session, refresh }: StaffProps) {
           <LockKeyhole />
         </div>
         <h1>Staff sign in</h1>
-        <p>Use the account issued by your store.</p>
+        <p>Use your branch or platform credentials.</p>
         <label>
           Username
           <input required name="username" autoComplete="username" />
@@ -78,9 +89,16 @@ function Login({ session, refresh }: StaffProps) {
           Password
           <input required name="password" type="password" autoComplete="current-password" />
         </label>
+        <label className="st-check">
+          <input name="platform" type="checkbox" />
+          Platform operator
+        </label>
         <Warning text={error} />
         <button className="st-btn" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+        <button type="button" className="st-btn st-light" onClick={() => setApplying(true)}>
+          Register a mart or track application
         </button>
       </form>
       {session.demo && (
@@ -109,13 +127,80 @@ function Login({ session, refresh }: StaffProps) {
               ))}
             </div>
           ))}
+          <button
+            className="st-btn st-light"
+            disabled={busy}
+            onClick={() => login('operator', 'swiftcart', true)}
+          >
+            Platform dashboard
+          </button>
         </aside>
       )}
     </section>
   );
 }
 
-function Entrance({ store, demo }: { store: Store; demo: boolean }) {
+function StoreSign({
+  store,
+  demo,
+  barcode,
+  clear,
+}: {
+  store: Store;
+  demo: boolean;
+  barcode?: string;
+  clear: () => void;
+}) {
+  const p = store.products.find((p) => p.active && p.barcode === barcode);
+  const sign = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (p) sign.current?.scrollIntoView({ block: 'nearest' });
+  }, [p]);
+  if (p)
+    return (
+      <aside ref={sign} className="st-card st-sign st-label">
+        <span className="st-badge">
+          <QrCode size={17} />
+          {store.name}
+        </span>
+        <h2>{p.name}</h2>
+        <div>
+          {p.pack} · {money(p.price)}
+        </div>
+        <QRCodeSVG
+          title={'Item QR for ' + p.name}
+          value={itemLabel(store.code, p.barcode)}
+          size={194}
+          level="M"
+          marginSize={4}
+        />
+        <div>Scan to add one pack</div>
+        {p.offer && Date.parse(p.offer.expiresAt) > Date.now() && (
+          <>
+            <h3>Offer · {money(p.offer.price)}</h3>
+            <QRCodeSVG
+              title={'Offer QR for ' + p.name}
+              value={offerLabel(store.code, p.barcode, p.offer.code)}
+              size={194}
+              level="M"
+              marginSize={4}
+            />
+            <div>
+              Apply {p.offer.code} · Until{' '}
+              {new Date(p.offer.expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}{' '}
+              IST
+            </div>
+          </>
+        )}
+        <button className="st-btn" onClick={() => window.print()}>
+          <Printer size={17} />
+          Print shelf label
+        </button>
+        <button className="st-btn st-light" onClick={clear}>
+          Show entrance QR
+        </button>
+      </aside>
+    );
   return (
     <aside className="st-card st-sign">
       <span className="st-badge">
@@ -150,6 +235,7 @@ type EditorProps = {
 
 function Editor({ product, products, close, saved }: EditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [hasOffer, setHasOffer] = useState(!!product?.offer);
   const [barcode, setBarcode] = useState(product?.barcode ?? '');
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState('');
@@ -169,18 +255,25 @@ function Editor({ product, products, close, saved }: EditorProps) {
       setError('This barcode already exists. Edit its product in the catalogue.');
       return;
     }
-    const payload: Product = {
-      ...product,
-      barcode,
-      name: text('name'),
-      pack: text('pack'),
-      category: text('category'),
-      price: Math.round(Number(text('price')) * 100),
-      active: data.has('active'),
-    };
     setBusy(true);
     setError('');
     try {
+      const payload: Product = {
+        ...product,
+        barcode,
+        name: text('name'),
+        pack: text('pack'),
+        category: text('category'),
+        price: Math.round(Number(text('price')) * 100),
+        active: data.has('active'),
+        offer: hasOffer
+          ? {
+              code: text('offerCode').toUpperCase(),
+              price: Math.round(Number(text('offerPrice')) * 100),
+              expiresAt: new Date(text('expires') + '+05:30').toISOString(),
+            }
+          : null,
+      };
       await swiftcart.setProduct(payload);
       await saved(payload.name);
     } catch (err) {
@@ -281,6 +374,58 @@ function Editor({ product, products, close, saved }: EditorProps) {
           </label>
         </div>
         <label className="st-check">
+          <input
+            type="checkbox"
+            checked={hasOffer}
+            onChange={(e) => setHasOffer(e.target.checked)}
+          />
+          Offer QR
+        </label>
+        {hasOffer && (
+          <>
+            <div className="st-fields">
+              <label>
+                Offer code
+                <input
+                  required
+                  name="offerCode"
+                  pattern="[A-Za-z0-9_\-]{1,32}"
+                  maxLength={32}
+                  defaultValue={product?.offer?.code}
+                  placeholder="SAVE8"
+                />
+              </label>
+              <label>
+                Offer price (₹)
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  max="99999.99"
+                  step="0.01"
+                  name="offerPrice"
+                  defaultValue={product?.offer ? product.offer.price / 100 : ''}
+                />
+              </label>
+            </div>
+            <label>
+              Offer ends (IST)
+              <input
+                name="expires"
+                type="datetime-local"
+                required
+                defaultValue={
+                  product?.offer
+                    ? new Date(Date.parse(product.offer.expiresAt) + 330 * 60000)
+                        .toISOString()
+                        .slice(0, 16)
+                    : ''
+                }
+              />
+            </label>
+          </>
+        )}
+        <label className="st-check">
           <input type="checkbox" name="active" defaultChecked={product?.active ?? true} /> Available
           to shoppers
         </label>
@@ -304,7 +449,15 @@ function Editor({ product, products, close, saved }: EditorProps) {
   );
 }
 
-function Catalogue({ store, refresh }: { store: Store; refresh: StaffProps['refresh'] }) {
+function Catalogue({
+  store,
+  refresh,
+  showLabel,
+}: {
+  store: Store;
+  refresh: StaffProps['refresh'];
+  showLabel: (barcode: string) => void;
+}) {
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState<{ product: Product | null }>();
@@ -351,6 +504,15 @@ function Catalogue({ store, refresh }: { store: Store; refresh: StaffProps['refr
               {p.pack} · {p.category}
             </p>
             <small>{p.barcode}</small>
+            {p.active && (
+              <button
+                className="row st-label-link"
+                aria-label={'Shelf label for ' + p.name}
+                onClick={() => showLabel(p.barcode)}
+              >
+                <QrCode size={15} /> Shelf label
+              </button>
+            )}
           </div>
           <strong>{money(p.price)}</strong>
           <button
@@ -375,6 +537,62 @@ function Catalogue({ store, refresh }: { store: Store; refresh: StaffProps['refr
           }}
         />
       )}
+    </section>
+  );
+}
+
+function Transfers() {
+  const [rows, setRows] = useState<Settlement[]>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  async function load() {
+    setLoading(true);
+    setError('');
+    try {
+      setRows(await swiftcart.settlements());
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <section className="st-card st-report">
+      <div className="st-heading">
+        <h2>Mart transfers</h2>
+        <button className="st-btn st-light" disabled={loading} onClick={load}>
+          {rows ? 'Refresh report' : 'View report'}
+        </button>
+      </div>
+      <p>
+        Latest 50 paid orders for this branch. Only settled transfers have provider confirmation of
+        settlement.
+      </p>
+      <Warning text={error} />
+      {rows && !rows.length && <p>No captured orders yet.</p>}
+      {rows?.map((r) => (
+        <article className="st-row" key={r.id}>
+          <div>
+            <strong>
+              {new Date(r.paidAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+            </strong>
+            <small>Order {r.id}</small>
+            <small>
+              Fee {money(r.commission)} ({r.bps / 100}%) · Mart {money(r.martAmount)}
+            </small>
+            {r.resolution !== 'open' && <small>Order · {r.resolution}</small>}
+            {r.transferId && <small>Transfer {r.transferId}</small>}
+            {r.checkedAt && (
+              <small>
+                Last check attempt{' '}
+                {new Date(r.checkedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+              </small>
+            )}
+          </div>
+          <strong>{money(r.total)}</strong>
+          <b>{r.status}</b>
+        </article>
+      ))}
     </section>
   );
 }
@@ -528,6 +746,7 @@ function ExitCheck({ demo }: { demo: boolean }) {
 }
 
 export default function Staff({ session, refresh }: StaffProps) {
+  const [label, setLabel] = useState<string>();
   const [error, setError] = useState('');
   const staff = session.staff;
   async function logout() {
@@ -543,6 +762,8 @@ export default function Staff({ session, refresh }: StaffProps) {
     <main className="staff">
       {!staff ? (
         <Login session={session} refresh={refresh} />
+      ) : staff.role === 'platform' ? (
+        <Platform logout={logout} username={staff.username} error={error} />
       ) : (
         <div key={staff.username}>
           <div className="st-heading st-account">
@@ -560,10 +781,19 @@ export default function Staff({ session, refresh }: StaffProps) {
           </div>
           <Warning text={error} />
           {staff.role === 'admin' ? (
-            <div className="st-layout">
-              <Catalogue store={staff.store} refresh={refresh} />
-              <Entrance store={staff.store} demo={session.demo} />
-            </div>
+            <>
+              <Management store={staff.store} refresh={refresh} />
+              <div className="st-layout">
+                <Catalogue store={staff.store} refresh={refresh} showLabel={setLabel} />
+                <StoreSign
+                  store={staff.store}
+                  demo={session.demo}
+                  barcode={label}
+                  clear={() => setLabel(undefined)}
+                />
+              </div>
+              <Transfers />
+            </>
           ) : (
             <ExitCheck demo={session.demo} />
           )}

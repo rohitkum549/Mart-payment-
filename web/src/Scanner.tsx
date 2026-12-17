@@ -44,10 +44,11 @@ export function Modal({
 
 type ScannerProps = {
   title: string;
-  onCode: (code: string) => void;
+  onCode: (code: string, equivalentEan?: string, format?: string) => void;
   onClose: () => void;
   manual?: boolean;
   product?: boolean;
+  cameraOnly?: boolean;
   children?: ReactNode;
 };
 
@@ -57,6 +58,7 @@ export default function Scanner({
   onClose,
   manual,
   product,
+  cameraOnly,
   children,
 }: ScannerProps) {
   const [camera, setCamera] = useState(!manual);
@@ -80,7 +82,7 @@ export default function Scanner({
     };
     async function start() {
       try {
-        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        const { BrowserMultiFormatReader, BarcodeFormat } = await import('@zxing/browser');
         if (closed) return;
         const reader = new BrowserMultiFormatReader();
         stream = await navigator.mediaDevices.getUserMedia({
@@ -92,21 +94,29 @@ export default function Scanner({
         await player.play();
         if (closed) return;
         timer = window.setInterval(() => {
-          if (player.readyState < 2) return;
+          if (closed || player.readyState < 2) return;
           let result;
           try {
-            result = reader.decode(player).getText();
+            result = reader.decode(player);
           } catch {
             return;
           } // Most frames contain no complete code.
           stop();
-          callback.current(result);
+          // ZXing can report an EAN-13 starting with zero as the equivalent UPC-A.
+          const code = result.getText();
+          callback.current(
+            code,
+            result.getBarcodeFormat() === BarcodeFormat.UPC_A ? '0' + code : undefined,
+            BarcodeFormat[result.getBarcodeFormat()],
+          );
         }, 240);
       } catch {
         if (!closed) {
           stop();
           setError(
-            'Camera unavailable. Use HTTPS and allow camera access, or enter the code below.',
+            cameraOnly
+              ? 'Camera unavailable. Use HTTPS and allow camera access, then retry.'
+              : 'Camera unavailable. Use HTTPS and allow camera access, or enter the code below.',
           );
           setCamera(false);
         }
@@ -123,7 +133,7 @@ export default function Scanner({
             <video muted playsInline ref={video} />
             <ScanLine />
           </div>
-          <p>Hold the {product ? 'barcode' : 'QR code'} steady inside the frame.</p>
+          <p>Hold the {product ? 'barcode or QR' : 'QR code'} steady inside the frame.</p>
         </>
       )}
       {error && (
@@ -131,29 +141,31 @@ export default function Scanner({
           {error}
         </p>
       )}
-      <form
-        className="codeForm"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) onCode(text.trim());
-        }}
-      >
-        <label htmlFor="scanCode">{product ? 'Barcode number' : 'Enter code'}</label>
-        <div className="row">
-          <input
-            id="scanCode"
-            required
-            value={text}
-            inputMode={product ? 'numeric' : 'text'}
-            autoFocus={manual}
-            placeholder={product ? 'Type barcode' : 'Type or paste code'}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button className="primary" disabled={!text.trim()}>
-            {product ? 'Add item' : 'Continue'}
-          </button>
-        </div>
-      </form>
+      {!cameraOnly && (
+        <form
+          className="codeForm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) onCode(text.trim());
+          }}
+        >
+          <label htmlFor="scanCode">{product ? 'Barcode number' : 'Enter code'}</label>
+          <div className="row">
+            <input
+              id="scanCode"
+              required
+              value={text}
+              inputMode="text"
+              autoFocus={manual}
+              placeholder={product ? 'Barcode or QR text' : 'Type or paste code'}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <button className="primary" disabled={!text.trim()}>
+              {product ? 'Add item' : 'Continue'}
+            </button>
+          </div>
+        </form>
+      )}
       {!camera && (
         <button
           className="subtle"

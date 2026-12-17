@@ -21,7 +21,13 @@ const pack = {
 };
 
 function setup(t, payments) {
-  const app = createApp({ dbPath: ':memory:', demo: !payments, payments, secureCookies: false });
+  const app = createApp({
+    dbPath: ':memory:',
+    demo: !payments,
+    payments,
+    routeAccounts: { FRESH: 'acc_FreshTest' },
+    secureCookies: false,
+  });
   t.after(() => app.locals.db.close());
   if (payments) saveStore(app.locals.db, fresh);
   return app;
@@ -246,6 +252,11 @@ async function merchantOrder(t) {
   const app = setup(t, payments);
   const shopper = await guest(app);
   assert.equal((await session(shopper)).demo, false);
+  await rejected(shopper.post('/api/store').send({ code: fresh.code, position: here }), 401);
+  await shopper
+    .post('/api/shopper')
+    .send({ action: 'register', username: 'buyer', password: randomUUID() })
+    .expect(200);
   await rejected(shopper.post('/api/store').send({ code: fresh.code }), 403);
   const { store } = await enter(shopper, fresh.code, here);
   const order = basket(store);
@@ -259,6 +270,9 @@ async function merchantOrder(t) {
   assert.equal((await submit()).body.id, body.id);
   await rejected(shopper.post('/api/orders').send({ ...order, position: far }), 403);
   assert.equal(creations.length, 1);
+  assert.deepEqual(creations[0].transfers, [
+    { account: 'acc_FreshTest', amount: body.total, currency: 'INR' },
+  ]);
   assert.equal(creations[0].amount, body.total);
   assert.equal(creations[0].receipt, body.id);
   assert.equal(body.status, 'pending');

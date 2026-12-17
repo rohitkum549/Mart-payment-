@@ -6,16 +6,16 @@ import {
   BadgeInfo,
   FlaskConical,
   ReceiptText,
-  ScanQrCode,
+  CircleUserRound,
   ShoppingBag,
-  Store as StoreIcon,
   X,
 } from 'lucide-react';
 import '@fontsource-variable/dm-sans/index.css';
 import './style.css';
 import Shop from './Shop';
 import { position } from './shared';
-import Scanner from './Scanner';
+import Scanner, { Modal } from './Scanner';
+import { Directory, ShopperAccount } from './Directory';
 import Checkout, { Bills } from './Checkout';
 import {
   swiftcart,
@@ -24,19 +24,30 @@ import {
   type Visit,
   type Order,
   type Product,
+  type Line,
 } from '../../shared/client';
 
+const DeviceCheck = lazy(() => import('./DeviceCheck'));
 const Staff = import.meta.env.MODE === 'shop' ? null : lazy(() => import('./Staff'));
 
 function currentPage() {
   const page = location.hash.slice(1);
   if (page === 'staff' && Staff) return page;
-  if (page === 'bills' || page.startsWith('bill/')) return page;
+  if (page === 'device' || page === 'bills' || page.startsWith('bill/')) return page;
   return 'shop';
 }
 
-type Cart = { code: string; quantities: Record<string, number>; requestId: string };
-function newCart(code: string, quantities: Cart['quantities'] = {}): Cart {
+type Cart = {
+  offers: Record<string, string>;
+  code: string;
+  quantities: Record<string, number>;
+  requestId: string;
+};
+function newCart(
+  code: string,
+  quantities: Cart['quantities'] = {},
+  offers: Cart['offers'] = {},
+): Cart {
   // randomUUID requires a secure origin. Keep manual demo entry usable over local HTTP.
   const requestId =
     crypto.randomUUID?.() ??
@@ -44,19 +55,30 @@ function newCart(code: string, quantities: Cart['quantities'] = {}): Cart {
       const n = crypto.getRandomValues(new Uint8Array(1))[0];
       return (letter === 'x' ? n & 15 : (n & 3) | 8).toString(16);
     });
-  return { code, quantities, requestId };
+  return { code, quantities, requestId, offers };
 }
 function loadCart(): Cart {
   try {
     const stored = JSON.parse(localStorage.getItem('swiftcart') || 'null');
-    if (stored?.requestId && stored.quantities && stored.code) return stored;
+    if (stored?.requestId && stored.quantities && stored.code)
+      return { ...stored, offers: stored.offers ?? {} };
   } catch {
     /* Ignore invalid client state. */
   }
   return newCart('');
 }
 
-function Header({ page, demo }: { page: string; demo: boolean }) {
+function Header({
+  page,
+  demo,
+  shopper,
+  open,
+}: {
+  page: string;
+  demo: boolean;
+  shopper: string | null;
+  open: () => void;
+}) {
   return (
     <header>
       <div className="wrap row">
@@ -85,6 +107,16 @@ function Header({ page, demo }: { page: string; demo: boolean }) {
               Demo<span> mode</span>
             </span>
           )}
+          {page !== 'staff' && (
+            <button
+              className="accountButton"
+              aria-label={shopper ? 'My account' : 'Shopper sign in'}
+              onClick={open}
+            >
+              <CircleUserRound size={21} />
+              <span>{shopper || 'Sign in'}</span>
+            </button>
+          )}
           {Staff && (
             <a
               className="row staffLink"
@@ -108,6 +140,8 @@ function App() {
   const [visit, setVisit] = useState<Visit>();
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [account, setAccount] = useState(false);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
 
@@ -125,12 +159,22 @@ function App() {
       setPage(currentPage());
       setNotice('');
       setChoosing(false);
+      setScanning(false);
+      setAccount(false);
       window.scrollTo(0, 0);
       void refresh().catch((e) => setNotice(e.message));
     };
+    // Another tab may have changed the shopper behind our HTTP-only cookie.
+    const reset = (event: StorageEvent) => {
+      if (event.key === 'swiftcart-session') window.location.reload();
+    };
+    window.addEventListener('storage', reset);
     window.addEventListener('hashchange', navigate);
     void refresh().catch((e) => setFailure(e.message));
-    return () => window.removeEventListener('hashchange', navigate);
+    return () => {
+      window.removeEventListener('storage', reset);
+      window.removeEventListener('hashchange', navigate);
+    };
   }, []);
   useEffect(() => {
     try {
@@ -145,8 +189,8 @@ function App() {
     return () => clearTimeout(id);
   }, [notice]);
   useEffect(() => {
-    if (session && !session.requireLocation && !visit && page === 'shop')
-      void enter(cart.code || 'FRESH');
+    if (session && !session.requireLocation && !visit && cart.code && page === 'shop')
+      void enter(cart.code);
   }, [session?.requireLocation, page]);
 
   useEffect(() => {
@@ -201,12 +245,22 @@ function App() {
     );
 
   const store = visit?.store;
-  const lines = (store?.products || []).flatMap((p) =>
-    cart.quantities[p.barcode] ? [{ ...p, quantity: cart.quantities[p.barcode] }] : [],
-  );
+  const lines: Line[] = (store?.products || []).flatMap((p) => {
+    const quantity = cart.quantities[p.barcode];
+    if (!quantity) return [];
+    const offer = p.offer && cart.offers[p.barcode] === p.offer.code ? p.offer : null;
+    return [
+      {
+        ...p,
+        quantity,
+        ...(offer ? { offerCode: offer.code, regularPrice: p.price, price: offer.price } : {}),
+      },
+    ];
+  });
   async function enter(input: string, forceReview = false) {
     if (!session || busy) return;
     setChoosing(false);
+    setScanning(false);
     const code = input.trim().toUpperCase();
     if (
       Object.keys(cart.quantities).length &&
@@ -226,8 +280,20 @@ function App() {
             next.store.products.some((p) => p.barcode === key),
           ),
         );
-        return forceReview || Object.keys(quantities).length !== Object.keys(c.quantities).length
-          ? newCart(code, quantities)
+        const offers = Object.fromEntries(
+          Object.entries(c.offers).filter(([key, value]) =>
+            next.store.products.some(
+              (p) =>
+                p.barcode === key &&
+                p.offer?.code === value &&
+                Date.parse(p.offer.expiresAt) > Date.now(),
+            ),
+          ),
+        );
+        return forceReview ||
+          Object.keys(offers).length !== Object.keys(c.offers).length ||
+          Object.keys(quantities).length !== Object.keys(c.quantities).length
+          ? newCart(code, quantities, offers)
           : c;
       });
     } catch (e) {
@@ -237,18 +303,43 @@ function App() {
     }
   }
 
-  function change(item: Product, delta: number) {
-    if (busy) return;
-    if (lines.length >= 100 && delta > 0 && !cart.quantities[item.barcode])
-      return setNotice('Maximum 100 different products per basket.');
+  function change(item: Product, delta: number, offerCode?: string): boolean {
+    if (busy) return false;
+    const quantity = cart.quantities[item.barcode] || 0;
+    if (
+      delta > 0 &&
+      quantity + delta <= 99 &&
+      item.stock != null &&
+      quantity + delta > item.stock
+    ) {
+      setNotice(
+        item.stock === 0 ? 'Sold out at this mart.' : 'Only ' + item.stock + ' packs available.',
+      );
+      return false;
+    }
+    if (lines.length >= 100 && delta > 0 && !quantity) {
+      setNotice('Maximum 100 different products per basket.');
+      return false;
+    }
+    if (quantity + delta > 99) {
+      setNotice('You already have 99 packs of ' + item.name + ' in your cart.');
+      return false;
+    }
     setCart((current) => {
       const quantities = { ...current.quantities };
       const next = (quantities[item.barcode] || 0) + delta;
       if (next > 99) return current;
-      if (next < 1) delete quantities[item.barcode];
-      else quantities[item.barcode] = next;
-      return newCart(current.code, quantities);
+      const offers = { ...current.offers };
+      if (next < 1) {
+        delete quantities[item.barcode];
+        delete offers[item.barcode];
+      } else {
+        quantities[item.barcode] = next;
+        if (offerCode) offers[item.barcode] = offerCode;
+      }
+      return newCart(current.code, quantities, offers);
     });
+    return true;
   }
 
   function update(order: Order) {
@@ -279,13 +370,38 @@ function App() {
     }
   }
 
+  const directory = (
+    <Directory
+      session={session}
+      enter={enter}
+      busy={busy}
+      previous={store ? undefined : cart.code}
+      account={() => {
+        setChoosing(false);
+        setAccount(true);
+      }}
+      scan={() => {
+        setChoosing(false);
+        setScanning(true);
+      }}
+    />
+  );
   const order = session.orders.find((o) => page === 'bill/' + o.id);
   return (
     <>
-      <Header page={page} demo={session.demo} />
+      <Header
+        page={page}
+        demo={session.demo}
+        shopper={session.shopper}
+        open={() => setAccount(true)}
+      />
       {page === 'staff' && Staff ? (
         <Suspense fallback={<main className="narrow empty">Opening staff portal…</main>}>
           <Staff session={session} refresh={refresh} />
+        </Suspense>
+      ) : page === 'device' ? (
+        <Suspense fallback={<main className="narrow">Opening phone checks…</main>}>
+          <DeviceCheck session={session} />
         </Suspense>
       ) : order ? (
         <Checkout
@@ -309,45 +425,35 @@ function App() {
           notify={setNotice}
         />
       ) : (
-        <main className="narrow panel empty entry">
-          <StoreIcon size={42} />
-          <h1>{busy ? 'Opening store…' : 'Join a store'}</h1>
-          {!busy && (
-            <>
-              <p>
-                Scan the entrance QR or enter your store code.{' '}
-                {session.requireLocation &&
-                  'Allow precise location during shopping and checkout to verify you’re inside.'}
-              </p>
-              <button className="primary" onClick={() => setChoosing(true)}>
-                <ScanQrCode size={20} />
-                Scan store QR
-              </button>
-              {cart.code && (
-                <button className="subtle" onClick={() => enter(cart.code)}>
-                  Rejoin {cart.code}
-                </button>
-              )}
-            </>
-          )}
-        </main>
+        <main className="martStart">{directory}</main>
       )}
       {choosing && (
+        <Modal title="Change store" onClose={() => setChoosing(false)}>
+          {directory}
+        </Modal>
+      )}
+      {scanning && (
         <Scanner
-          title={store ? 'Change store' : 'Scan store QR'}
-          onClose={() => setChoosing(false)}
+          title="Scan store QR"
+          onClose={() => setScanning(false)}
           onCode={(value) => enter(value)}
-        >
-          {session.demo && (
-            <div className="choices">
-              <small>
-                Demo stores · {session.requireLocation ? 'GPS required' : 'Location check skipped'}
-              </small>
-              <button onClick={() => enter('FRESH')}>FreshMart · Indiranagar</button>
-              <button onClick={() => enter('DAILY')}>Daily Mart · Koramangala</button>
-            </div>
-          )}
-        </Scanner>
+        />
+      )}
+      {account && (
+        <ShopperAccount
+          session={session}
+          close={() => setAccount(false)}
+          done={() => {
+            try {
+              localStorage.removeItem('swiftcart');
+              localStorage.setItem('swiftcart-session', String(Date.now()));
+            } catch {
+              /* No persisted cart. */
+            }
+            window.history.replaceState(null, '', '#shop');
+            window.location.reload();
+          }}
+        />
       )}
       {notice && (
         <div role="status" className="toast row">

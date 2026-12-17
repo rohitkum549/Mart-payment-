@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ArrowRight,
   Barcode,
+  CheckCircle2,
   ChevronDown,
   CircleHelp,
   LockKeyhole,
@@ -16,16 +17,22 @@ import {
   Store as StoreIcon,
   Trash2,
 } from 'lucide-react';
+import { itemLabel, offerLabel } from '../../shared/labels.js';
 import { money } from './shared';
 import type { Product, Line, Store } from '../../shared/client';
 import Scanner, { Modal } from './Scanner';
 
-type CartActions = { change: (item: Product, delta: number) => void };
+type CartActions = { change: (item: Product, delta: number, offerCode?: string) => boolean };
 
 function Quantity({ item, quantity, change }: CartActions & { item: Product; quantity: number }) {
   if (!quantity)
     return (
-      <button className="add" aria-label={'Add ' + item.name} onClick={() => change(item, 1)}>
+      <button
+        className="add"
+        disabled={item.stock === 0}
+        aria-label={'Add ' + item.name}
+        onClick={() => change(item, 1)}
+      >
         <Plus size={19} />
       </button>
     );
@@ -37,7 +44,7 @@ function Quantity({ item, quantity, change }: CartActions & { item: Product; qua
       {quantity}
       <button
         aria-label={'Increase ' + item.name}
-        disabled={quantity >= 99}
+        disabled={quantity >= 99 || quantity >= (item.stock ?? 99)}
         onClick={() => change(item, 1)}
       >
         <Plus size={15} />
@@ -105,7 +112,14 @@ function Catalogue({ store, change, lines }: CartActions & { store: Store; lines
             <button className="productInfo" onClick={() => setDetail(p)}>
               <Photo item={p} />
               <strong>{p.name}</strong>
-              <small>{p.pack}</small>
+              <small>
+                {p.pack}
+                {p.stock === 0
+                  ? ' · Sold out'
+                  : p.stock != null && p.stock <= 5
+                    ? ' · ' + p.stock + ' left'
+                    : ''}
+              </small>
             </button>
             <div className="between">
               <b>{money(p.price)}</b>
@@ -220,17 +234,44 @@ export default function Shop({
   demo,
 }: ShopProps) {
   const [modal, setModal] = useState<'scan' | 'manual' | 'help' | 'cart' | 'clear'>();
+  const [lastScan, setLastScan] = useState<string>();
+  const latest = lines.find((line) => line.barcode === lastScan);
+  const cartLines = latest ? [latest, ...lines.filter((line) => line !== latest)] : lines;
   const count = lines.reduce((n, p) => n + p.quantity, 0);
   const total = lines.reduce((n, p) => n + p.price * p.quantity, 0);
   const close = () => setModal(undefined);
-  const scan = (value: string) => {
+  const scan = (value: string, equivalentEan?: string) => {
     close();
-    const found = store.products.find((p) => p.barcode === value);
+    const offerScan = value.startsWith('SC1:OFFER:');
+    const qr = value.startsWith('SC1:');
+    if (qr && value.split(':')[2] !== store.code)
+      return notify('This QR belongs to another mart. Check your store.');
+    const found =
+      store.products.find((p) => p.barcode === value) ??
+      store.products.find(
+        (p) =>
+          p.barcode === equivalentEan ||
+          itemLabel(store.code, p.barcode) === value ||
+          (p.offer && offerLabel(store.code, p.barcode, p.offer.code) === value),
+      );
+    if (offerScan && (!found?.offer || Date.parse(found.offer.expiresAt) <= Date.now()))
+      return notify('Offer expired or unavailable in this mart.');
     if (!found)
       return notify('Barcode not found in ' + store.name + '. Check the pack or ask staff.');
-    change(found, 1);
-    if (!lines.some((p) => p.barcode === value && p.quantity >= 99))
-      notify(found.name + ' added · ' + money(found.price));
+    const existing = lines.find((p) => p.barcode === found.barcode);
+    const offerCode = offerScan ? found.offer?.code : undefined;
+    if (!change(found, offerScan && existing ? 0 : 1, offerCode)) return;
+    setLastScan(found.barcode);
+    if (window.matchMedia('(max-width: 860px)').matches) {
+      notify('');
+      setModal('cart');
+    } else {
+      notify(
+        offerScan
+          ? 'Offer applied · ' + money(found.offer!.price) + ' each'
+          : found.name + ' added · ' + money(existing?.price ?? found.price),
+      );
+    }
   };
   const cart = (
     <div className="cartBody">
@@ -248,12 +289,23 @@ export default function Shop({
       {!count ? (
         <EmptyCart />
       ) : (
-        <div className="lines">
-          {lines.map((p) => (
+        <div className="lines" key={lastScan}>
+          {cartLines.map((p) => (
             <div key={p.barcode} className="line">
               <Photo item={p} />
               <div>
+                {p === latest && (
+                  <span className="row lastScan">
+                    <CheckCircle2 size={15} />
+                    Last scanned
+                  </span>
+                )}
                 <strong>{p.name}</strong>
+                {p.offerCode && (
+                  <small className="offerNote">
+                    Offer {p.offerCode} · Save {money((p.regularPrice! - p.price) * p.quantity)}
+                  </small>
+                )}
                 <small>
                   {p.pack} · {money(p.price)} each
                 </small>
@@ -275,6 +327,12 @@ export default function Shop({
           <strong>Total</strong>
           <strong>{money(total)}</strong>
         </div>
+        {!!count && (
+          <button className="subtle full scanNext" disabled={busy} onClick={() => setModal('scan')}>
+            <ScanBarcode size={21} />
+            Scan next item
+          </button>
+        )}
         <button
           className="primary full"
           disabled={!count || busy}
@@ -344,13 +402,13 @@ export default function Shop({
               <h1>
                 Scan. Pay. <em>Go.</em>
               </h1>
-              <p>Add items as you shop and skip the queue.</p>
+              <p>Scan product barcodes, item QRs or offers.</p>
               <div className="row">
-                <button className="scan" onClick={() => setModal('scan')}>
+                <button className="scan" disabled={busy} onClick={() => setModal('scan')}>
                   <ScanBarcode size={23} />
                   Scan item
                 </button>
-                <button className="manual" onClick={() => setModal('manual')}>
+                <button className="manual" disabled={busy} onClick={() => setModal('manual')}>
                   <Barcode size={21} />
                   Enter barcode
                 </button>
@@ -411,12 +469,14 @@ export default function Shop({
             <li>
               Use the store menu to scan the entrance QR.{' '}
               {demo
-                ? 'In demo mode you start in a sample store.'
+                ? 'In demo mode you can choose a sample store.'
                 : 'Allow location access inside the store.'}
             </li>
             <li>
-              Scan each pack, type its barcode or add it from the catalogue. Check quantities in
-              your cart.
+              Scan one pack at a time. An offer QR discounts that product in your cart or adds the
+              first pack. Check the item and quantity in your cart, then tap
+              <strong> Scan next item</strong> for another pack. You can also type a barcode or
+              choose from the catalogue.
             </li>
             <li>
               Proceed to pay and confirm the total.{' '}

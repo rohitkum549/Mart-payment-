@@ -431,3 +431,38 @@
     font-size: 36pt;
   }
 }
+
+.st-label .st-btn {
+  margin: 14px auto 0;
+}
+.st-label h3 {
+  margin-top: 20px;
+}
+.st-label-link {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 650;
+  margin-top: 7px;
+}
+.st-report {
+  margin-top: 22px;
+}
+.st-report .st-heading {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.st-report .st-row b {
+  text-transform: capitalize;
+  color: var(--green);
+}
+@media print {
+  .st-sign.st-label > svg {
+    width: 55mm;
+  }
+  .st-sign.st-label {
+    font-size: 15pt;
+  }
+  .st-label h2 {
+    font-size: 22pt;
+  }
+}
