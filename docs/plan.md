@@ -1,5 +1,7 @@
 # Delivery plan
 
+For the six marketplace features see the [Spec Kit specification](../specs/002-platform-operations/spec.md), [implementation plan](../specs/002-platform-operations/plan.md) and [task checklist](../specs/002-platform-operations/tasks.md).
+
 The [marketplace plan](marketplace.md) breaks the account, directory, QR offer and retailer routing work into tasks with acceptance checks, dependencies, cost assumptions and operating limits.
 
 Success means one staffed check per completed basket, no cashier rescan for supported items and no release on an unconfirmed or reused payment. Measure median entry-to-first-scan, scan failure rate, payment-to-bill latency, exit wait and mismatch rate against a cashier lane before expansion.
@@ -30,8 +32,8 @@ The repository includes chunks 1–7 for a local demonstration. The automated br
 | Priority | Owner | Deliverable and decision |
 | --- | --- | --- |
 | P0 | Retailer | Agree on one branch, labelled fixed-weight packs, staff roles and a staffed exception lane. Verify each product and price against the point of sale. |
-| P0 | Payments | Activate merchant test access. Verify Android UPI intent, webhook delivery, duplicate handling, amount limits and end-of-day reconciliation. Define pending order expiry and refunds with the merchant. |
+| P0 | Payments | Activate merchant test access. Verify Android UPI intent, webhook delivery, duplicate handling, amount limits and end-of-day reconciliation. Validate the 15-minute hold and full pre-exit refunds with the merchant. |
 | P0 | Security and operations | Deploy behind HTTPS, enforce rate limits, validate backups and recovery, agree on data retention, assess dishonest clients and train staff to handle mismatches. |
 | P0 | Finance | Validate invoice fields, tax treatment and returns with the retailer. Approve the POS sales and inventory posting workflow. |
 | P1 | QA and store lead | Run the phone checklist under realistic lighting, GPS and network conditions. Compare queue times and payment exceptions against the existing checkout. Obtain explicit approval before a live trial. |
-| Later | Platform | Evaluate a retailer feed adapter, multilingual labels, larger catalogues, shopper account recovery and automated refund reconciliation as separate projects. |
+| Later | Platform | Evaluate a retailer feed adapter, multilingual labels, larger catalogues, assisted recovery for lost keys and automated refund reconciliation as separate projects. |

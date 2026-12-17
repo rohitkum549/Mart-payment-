@@ -2,6 +2,18 @@
 
 Run `node --test tests/api.test.js` from the repository root after installing dependencies. This exercises HTTP routes against disposable SQLite databases, including non-demo paths with a fake Razorpay transport. It makes no bank requests. Run the broader checks listed in the README before handoff.
 
+## Operations checks
+
+Run `node --test tests/operations.test.js` for the server cases and `npm run verify` for the complete release suite including [browser workflows](../tests/operations.spec.js). Follow the [screen walkthrough](operations.md) on an isolated demo. In an authorised merchant test environment repeat these checks with verified sample data.
+
+| Scenario | Required evidence |
+| --- | --- |
+| Approval and permissions | Approve a pending application, log in with the manager account, add a pack and provision a checker. Verify a shopper scan uses this mart’s price. A manager cannot approve a branch. |
+| Commission | Compare the captured total, frozen fee and net amount. Edit the rate and check the old statement. Compare test Route records to the expected net transfer. |
+| Inventory | Race two shoppers for a single pack, try a stale stock edit and check release after expiry. Reopen the database and verify persistence. |
+| Cancellation and refund | Cancel before capture. Submit a delayed confirmation. Check that exit stays blocked. Lose a refund response, reconcile by receipt and verify one submission, one release and the linked reversal. |
+| Recovery | Save a key, reset on another device and verify that old sessions, password and key no longer work. Sign in to retrieve the original history. |
+
 ## Two-item marketplace purchase
 
 Run `npm run verify` to rebuild all three interfaces and run the automated tests. The [marketplace browser walkthrough](../tests/marketplace.spec.js) feeds actual QR images rendered by the admin screen through a simulated video stream. The [server checks](../tests/marketplace.test.js) exercise account privacy, price tampering, routing, reconciliation and a legacy database upgrade. The provider transport is a fixture.

@@ -5,6 +5,7 @@ Use a single running API process per platform deployment. It owns the SQLite dat
 ```mermaid
 flowchart LR
   Shop["Shopper web app"] -->|"/api"| API["SwiftCart server"]
+  Platform["Staff app · platform operator"] -->|"/api"| API
   Manager["Staff app · manager"] -->|"/api"| API
   Exit["Staff app · exit checker"] -->|"/api"| API
   Future["Future Android or kiosk client"] -.->|JSON| API
@@ -15,10 +16,11 @@ flowchart LR
 | Interface | What runs on the device | What the server enforces |
 | --- | --- | --- |
 | Shopper | Camera, GPS permission, shelf search, draft cart and hosted payment screen | Branch access, location checks, current prices, total, payment capture and bill ownership |
-| Store admin | Product and offer forms, QR labels and transfer report | Staff login, branch identity, input validation and catalogue writes |
+| Platform operator | Metrics, pending applications, commissions and branch availability | Separate operator role, application decisions, snapshot of the rate for each checkout |
+| Store admin | Product and offer forms, QR labels, inventory, refunds, exit team and transfers | Staff login, branch identity, input validation and catalogue writes |
 | Exit checker | Bill scan and physical item comparison | Paid status, matching branch and one-time confirmation |
 
-The shopper and staff interfaces have independent entry points. The staff app loads the admin or exit screen according to the logged-in role. The combined demo still includes all screens.
+The shopper and staff interfaces have independent entry points. The staff app loads the platform, admin or exit screen according to the logged-in role. The platform session has no store. Use the [operations contract](../specs/002-platform-operations/contracts/README.md) for applications, branch policy, stock, refunds and account recovery. The combined demo still includes all screens.
 
 ## Run the separate apps
 

@@ -14,9 +14,9 @@ The platform uses Razorpay Route. Each participating retailer needs provider app
 export SWIFTCART_ROUTE_ACCOUNTS='{"FRESH":"acc_ReplaceWithTestID","DAILY":"acc_OtherTestID"}'
 ```
 
-No shopper, label or store admin can select the destination. Missing configuration blocks new merchant orders. The Route instruction allocates the full order amount to the retailer. The assumed platform commission is zero. Confirm fees, available balance, settlement terms, regulatory obligations and refund liability with the provider before pilot payments. A successful capture confirms the customer’s payment. Bank settlement is asynchronous.
+No shopper, label or store admin can select the destination. Missing configuration blocks new merchant orders. The Route instruction allocates the order amount less the frozen platform commission to the retailer. The default rate is zero. Confirm fees, available balance, settlement terms, regulatory obligations and refund liability with the provider before pilot payments. A successful capture confirms the customer’s payment. Bank settlement is asynchronous.
 
- Separate test and live hostnames, infrastructure, staff logins and signage. Never change merchant ownership of a running database.
+Separate test and live hostnames, infrastructure, staff logins and signage. Never change merchant ownership of a running database.
 
 ## Merchant test setup
 
@@ -28,9 +28,13 @@ No shopper, label or store admin can select the destination. Missing configurati
 ## Payment lifecycle
 
 1. The shopper submits product barcodes, quantities, expected prices, location and a request ID. The service validates the branch and price list, calculates the total in paise and prepares a pending order. Reuse the request ID for retries of this basket.
-2. The server creates an INR provider order with one linked transfer for the full amount, the local order ID as receipt and partial payments disabled. The order and destination are saved together locally. It checks the returned amount, currency, receipt and status before persisting the pending order. Only the resulting provider order ID and public key are needed to launch hosted checkout.
+2. The server creates an INR provider order with one linked transfer for the mart’s share, the local order ID as receipt and partial payments disabled. The order and destination are saved together locally. It checks the returned amount, currency, receipt and status before persisting the pending order. Only the resulting provider order ID and public key are needed to launch hosted checkout.
 3. A checkout callback tells the browser to refresh. The server independently verifies a capture via the provider's order-payments endpoint or a signed webhook. Webhook verification compares HMAC-SHA256 over the exact bytes in constant time. Both paths require a captured UPI payment, INR, the expected order and full amount, and no indicated refund. The browser cannot declare a payment successful.
-4. Only a confirmed payment can unlock the bill's exit code. The exit operator checks the goods against the database-backed bill and confirms once. An accepted payment means capture has been reported. The merchant separately tracks settlement and disputes.
+4. Only a confirmed payment against a valid hold can unlock the bill’s exit code. A capture after expiry or cancellation opens a refund case. The exit operator checks the goods against the database-backed bill and confirms once. An accepted payment means capture has been reported. The merchant separately tracks settlement and disputes.
+
+## Pre-exit refunds
+
+Follow the [refund desk procedure](operations.md#refund-desk) to rehearse full pre-exit refunds in demo mode and then on an authorised provider test account. The switch `SWIFTCART_REFUNDS` defaults to off for merchant deployments. Settlement status and refund status are separate. A successful provider refund does not prove that the retailer’s transfer has reversed.
 
 ## Reconcile transfers
 
@@ -50,7 +54,7 @@ The **Mart transfers** report is restricted to the signed-in admin’s branch. I
 
 - **Uncertain result or interrupted checkout.** Recover the existing order and refresh its status. Avoid submitting a second payment. If status remains pending, a manager should reconcile the order and payment IDs against the matching merchant dashboard.
 - **Provider outage, invalid signature or stale credentials.** Keep the basket with staff until resolved. Check provider status and webhook delivery reports. Rotating the webhook secret can invalidate delayed events signed with the prior secret. Reconcile affected orders against the provider API.
-- **Wrong amount, other method, partial refund or dispute.** Escalate for merchant review. The integration checks capture evidence at issuance. It does not ingest later refund or dispute changes, reverse an issued bill, automatically refund, or reconcile bank settlements. Establish a manual hold and refund process before a pilot.
+- **Wrong amount, other method, partial refund or dispute.** Escalate for merchant review. The integration checks capture evidence at issuance. It tracks refunds initiated in this app. External refunds, disputes and bank account reconciliation require separate controls. Establish a manual hold and refund process before a pilot.
 - **Accounting.** The printable bill documents the basket. Have the merchant validate GST invoice requirements, records retention and POS stock adjustments before using it for business reporting.
 
 ## Evidence and references

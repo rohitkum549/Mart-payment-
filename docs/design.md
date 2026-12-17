@@ -40,7 +40,7 @@ Desktop uses the same hierarchy with a four-column shelf and a sticky basket to 
 
 ## Onboarding and trust
 
-The platform operator verifies the retailer, branch address, settlement account and store coordinates before provisioning a branch and individual staff credentials. No public admin registration. Manager prints entrance signage, loads barcodes with tax-inclusive prices and tests one basket with the exit operator. Shoppers register with a username and password. Their bills follow the account across devices. Demo guests should save receipts before signing in or clearing site data.
+The platform operator verifies the retailer, branch address, settlement account and store coordinates before provisioning a branch and individual staff credentials. A public application grants no login until the platform approves it. See the [operations screens](operations.md#access-and-screens). Manager prints entrance signage, loads barcodes with tax-inclusive prices and tests one basket with the exit operator. Shoppers register with a username and password. Their bills follow the account across devices. Demo guests should save receipts before signing in or clearing site data.
 
 The store QR identifies a branch. The server supplies the linked payment account from operator configuration. Browser GPS is a convenience check and can be spoofed. Keep physical staff inspection. Store, prices, totals, receipt status and staff permissions are server-owned. Only enrolled stores have catalogues. Never infer prices from a barcode alone.
 
@@ -101,4 +101,4 @@ sequenceDiagram
   P-->>A: Recipient, amount, transfer and settlement status
 ```
 
-If capture cannot be verified, the order stays pending and the server withholds the code. A price change blocks the pending checkout until reviewed. Inspection does not consume the code. Only the staff confirmation changes the paid order to exited.
+If capture cannot be verified, the server withholds the code. Pending stock holds expire after 15 minutes. A late capture enters refund review. A refund request blocks exit immediately. A price change blocks the pending checkout until reviewed. Inspection does not consume the code. Only the staff confirmation changes the paid order to exited.

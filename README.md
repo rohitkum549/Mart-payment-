@@ -46,9 +46,13 @@ Simulate payment. The store admin can open **Mart transfers** and select **View 
 
 To rehearse the location requirement without payment credentials start with `SWIFTCART_DEMO_GPS=1 npm start`. FreshMart’s sample centre is 12.9784, 77.6408 with a 150 m radius. Use browser developer tools to emulate a position here and outside the radius. The default demo skips this requirement. Merchant mode always requires location.
 
+## Run a mart
+
+Open **Staff → Register a mart or track application**. Use a separate browser profile for **Platform dashboard** to approve the retailer and set commission. Sign in as the manager to maintain inventory, review refunds and issue exit logins. Shoppers can create a recovery key from **My account**. The [operator walkthrough](docs/operations.md) includes the demo logins, screenshots, upgrade rules and payment limits.
+
 ## Architecture and API
 
-React and TypeScript run in the browser. ZXing reads frames locally. One Express service serves the compiled UI and 13 operations backed by SQLite. A branch catalogue arrives in one response. Scans, filters and quantity changes need no separate requests. The server rechecks the basket against current prices, computes the amount in paise and records the order for safe retries.
+React and TypeScript run in the browser. ZXing reads frames locally. One Express service serves the compiled UI and 23 operations backed by SQLite. A branch catalogue arrives in one response. Scans, filters and quantity changes need no separate requests. The server rechecks the basket against current prices, computes the amount in paise and records the order for safe retries.
 
 | Method and path under `/api` | Responsibility |
 | --- | --- |
@@ -62,13 +66,23 @@ React and TypeScript run in the browser. ZXing reads frames locally. One Express
 | POST `/webhooks/razorpay` | Verify a signed payment capture |
 | POST and DELETE `/staff` | Sign in and sign out |
 | PUT `/products/{barcode}` | Maintain a pack and its optional offer in the admin’s branch |
-| POST `/exit` | Inspect a paid bill or consume the exit code atomically |
+| POST `/exit` | Inspect an eligible paid bill or consume the exit code atomically |
+| GET `/platform` | Platform overview, applications, activity and branch figures |
+| POST `/applications` | Propose a branch and its manager account |
+| GET and PUT `/applications/{id}` | Track via a private receipt or decide as a platform operator |
+| PUT `/branches/{code}` | Configure availability and commission |
+| POST `/attendants` | Create an exit login for the manager’s branch |
+| PUT `/stock/{barcode}` | Update available packs with a reason and expected count |
+| GET `/refunds` | Show this manager’s open refund cases |
+| POST `/orders/{id}/action` | Cancel, request a full refund, approve, decline or check provider status |
+| POST `/recovery` | Issue a key or reset a shopper password and rotate the key |
 
 ## Repository map
 
 | Path | Contents |
 | --- | --- |
 | [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md) | Screen flows, research, project milestones and pilot criteria |
+| [specs/002-platform-operations](specs/002-platform-operations) and [operator guide](docs/operations.md) | Spec Kit specification, plan, data model, tasks, rollout and six operations workflows |
 | [docs/openapi.yaml](docs/openapi.yaml) | OpenAPI 3 contract, also served at `/openapi.yaml` |
 | [web/src](web/src), [web/staff](web/staff) and [web/public](web/public) | Shopper, staff, payment screens, scanner, styles and generated grocery artwork |
 | [server](server) and [shared](shared) | API, persistence, CLI, payment adapter, shared API client and radius calculation |

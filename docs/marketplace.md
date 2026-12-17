@@ -1,6 +1,6 @@
 # Marketplace checkout design and delivery plan
 
-A shopper with a SwiftCart account chooses a participating branch, scans two packs, pays once and shows one bill. A branch employee compares the packs to the server’s paid record before releasing the shopper. The platform routes the purchase amount to that branch’s verified linked account. Every participating mart must supply its catalogue, prices, geofence, operators and payment onboarding.
+A shopper with a SwiftCart account chooses a participating branch, scans two packs, pays once and shows one bill. A branch employee compares the packs to the server’s paid record before releasing the shopper. The platform routes the mart’s share to that branch’s verified linked account. Every participating mart must supply its catalogue, prices, geofence, operators and payment onboarding.
 
 ## Work and acceptance criteria
 
@@ -11,7 +11,7 @@ Use a feature branch per independently reviewable change. This vertical slice is
 | M1 | Shopper identity | Register, sign out and sign back in on another device. Recover only this account’s bills. Guest demo and staff sessions stay separate. |
 | M2 | Mart directory and visit | Select a listed branch or scan its entrance QR. Enforce the branch radius when required. A switch requires confirmation if the cart contains goods. |
 | M3 | Shelf labels and offers | Admin prints a branch-specific item or offer QR. Item scans add one. Scanning the same offer twice never adds a second pack. Reject foreign, withdrawn and expired offers. |
-| M4 | Order and payment | Freeze current prices, quantities, offer and branch. One platform order carries the full amount to the linked retailer. Never accept a destination from a shopper or branch admin. |
+| M4 | Order and payment | Freeze current prices, quantities, offer and branch. One platform order carries the net amount to the linked retailer. Never accept a destination from a shopper or branch admin. |
 | M5 | Exit and accounting | One confirmed capture unlocks one exit. Two simultaneous checks can release the goods once. Store admins can track only their own transfers. |
 | M6 | Pilot | Rehearse Android camera, GPS, provider test authorisation, failed routing, settlement, reversals, POS stock and tax handling with an enrolled retailer before real money. |
 
@@ -60,7 +60,7 @@ flowchart LR
 
 ## Cost and commercial assumptions
 
-The first version routes 100% of the customer price to the mart and assumes no platform commission. The platform needs a provider agreement covering fees and balances. Confirm marketplace eligibility, linked account verification, settlement timing and who bears charges before enabling payments. The app never uses a personal UPI account as an intermediary.
+At the default 0% commission the whole price is allocated to the mart. [Platform operations](operations.md) adds per-branch commissions, refund controls and stock holds. The platform needs a provider agreement covering fees and balances. Confirm marketplace eligibility, linked account verification, settlement timing and who bears charges before enabling payments. The app never uses a personal UPI account as an intermediary.
 
 | Cost | Planning basis in INR | When incurred |
 | --- | --- | --- |
@@ -71,8 +71,8 @@ The first version routes 100% of the customer price to the mart and assumes no p
 | Engineering and operations | Design, integration, POS onboarding, staff training, Android QA, support, security and legal review hours × agreed rates | Setup and ongoing |
 | Identity and fraud | No SMS service in this build. Budget recovery, verification, abuse prevention and audits before launch. | Pilot and ongoing |
 
-For 1,000 purchases at ₹300, gross captured volume is ₹300,000. With the assumed zero commission, the mart allocation is ₹300,000 before refunds. For sensitivity only, a hypothetical combined 1% transaction charge costs ₹3,000. With the example ₹2,500 fixed allowance that is ₹5.50 per purchase before taxes, labour and exceptions. These numbers are planning scenarios, not a provider tariff. No paid infrastructure or transfer is required for local tests.
+For 1,000 purchases at ₹300, gross captured volume is ₹300,000. At the default zero commission, the mart allocation is ₹300,000 before refunds. At 2.50% it becomes ₹292,500 and the platform allocation is ₹7,500 before costs. For sensitivity only, a hypothetical combined 1% transaction charge costs ₹3,000. With the example ₹2,500 fixed allowance that is ₹5.50 per purchase before taxes, labour and exceptions. These numbers are planning scenarios, not a provider tariff. No paid infrastructure or transfer is required for local tests.
 
 ## Operational limits
 
-SQLite WAL and one app process suit an isolated pilot. Before horizontal scaling move order creation and idempotency to durable jobs and a shared transactional database. A crash after upstream order creation and before local commit needs reconciliation by receipt. Monitor unresolved orders, missing routes, held and reversed transfers, exit mismatches and p95 scan-to-cart time. Never record raw QR tokens, credentials or shopper coordinates in logs. Back up the database before upgrading, test restoration in isolation, and keep old receipts accessible. Plan customer support, password recovery, retention, dispute and refund workflows before launch.
+SQLite WAL and one app process suit an isolated pilot. Before horizontal scaling move order creation and idempotency to durable jobs and a shared transactional database. A crash after upstream order creation and before local commit needs reconciliation by receipt. Monitor unresolved orders, missing routes, held and reversed transfers, exit mismatches and p95 scan-to-cart time. Never record raw QR tokens, credentials or shopper coordinates in logs. Back up the database before upgrading, test restoration in isolation, and keep old receipts accessible. Plan support for lost recovery keys, retention, disputes and returns after exit before launch.
