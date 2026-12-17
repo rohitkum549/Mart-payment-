@@ -31,7 +31,7 @@ function mapping(value) {
     throw Error('Invalid configuration mapping. Expected a JSON object.');
   }
 }
-export function deploymentConfig(env) {
+export function deploymentConfig(env, { platform = false } = {}) {
   const stage = env.SWIFTCART_STAGE ?? (env.NODE_ENV === 'production' ? 'production' : 'local');
   const mode = env.SWIFTCART_MODE ?? 'demo';
   if (!['local', 'sandbox', 'production'].includes(stage) || !['demo', 'razorpay'].includes(mode))
@@ -47,7 +47,7 @@ export function deploymentConfig(env) {
     if (demo || !env.RAZORPAY_KEY_ID?.startsWith(prefix))
       throw Error('Deployment stage and Razorpay mode must match.');
     validateRoutes(routeAccounts);
-    if (!env.SWIFTCART_DB || env.SWIFTCART_DB === ':memory:')
+    if (platform ? !env.MART_DATABASE_URL : !env.SWIFTCART_DB || env.SWIFTCART_DB === ':memory:')
       throw Error('A persistent merchant database is required.');
     if (
       !env.RAZORPAY_KEY_SECRET?.trim() ||
