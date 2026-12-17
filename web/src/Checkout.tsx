@@ -68,11 +68,21 @@ const labels = {
   refunded: 'Refunded',
 };
 
-export function Bills({ orders }: { orders: Order[] }) {
+export function Bills({
+  orders,
+  signedInOnly = false,
+}: {
+  orders: Order[];
+  signedInOnly?: boolean;
+}) {
   return (
     <main className="narrow">
       <h1>My bills</h1>
-      <p>Signed-in orders follow your account. Save a copy of guest bills before signing in.</p>
+      <p>
+        {signedInOnly
+          ? 'Your 30 most recent orders, including any awaiting payment.'
+          : 'Signed-in orders follow your account. Save a copy of guest bills before signing in.'}
+      </p>
       {!orders.length && (
         <div className="panel empty">
           <ReceiptText size={36} />
@@ -106,7 +116,9 @@ export default function Checkout({
   order,
   update,
   requireLocation,
+  client = swiftcart,
 }: {
+  client?: Pick<typeof swiftcart, 'readOrder' | 'simulate' | 'action' | 'checkout'>;
   order: Order;
   requireLocation: boolean;
   update: (order: Order) => void;
@@ -121,9 +133,9 @@ export default function Checkout({
     setBusy(true);
     setError('');
     try {
-      await swiftcart.action(order.id, action, reason);
+      await client.action(order.id, action, reason);
       setAction(undefined);
-      update(await swiftcart.readOrder(order.id));
+      update(await client.readOrder(order.id));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -138,8 +150,8 @@ export default function Checkout({
     setError('');
     try {
       const latest = simulate
-        ? await swiftcart.simulate(order.id, await position(requireLocation))
-        : await swiftcart.readOrder(order.id);
+        ? await client.simulate(order.id, await position(requireLocation))
+        : await client.readOrder(order.id);
       update(latest);
       setMessage(
         latest.status === 'pending'
@@ -166,14 +178,14 @@ export default function Checkout({
     setBusy(true);
     setError('');
     try {
-      const latest = await swiftcart.readOrder(order.id);
+      const latest = await client.readOrder(order.id);
       if (latest.status !== 'pending') {
         update(latest);
         setBusy(false);
         return;
       }
       // Recheck the visit before opening the payment sheet, including resumed orders.
-      const checked = await swiftcart.checkout({
+      const checked = await client.checkout({
         code: latest.code,
         requestId: latest.requestId,
         position: await position(requireLocation),
