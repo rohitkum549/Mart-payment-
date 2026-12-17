@@ -1,0 +1,10 @@
+# Check a shopper phone on site
+
+Use a signed-in shopper account on the [authenticated platform](platform-setup.md), a trusted HTTPS origin and the [Kolkata practice sheet](kolkata-codes.pdf) on paper or another display. Select **Check camera and GPS** from the mart finder or the store page. The shortcut is `/#device` after sign-in.
+
+1. Enable precise location. Select **Find nearby marts** and choose the branch under test. Within a visit the current mart is preselected. The search shares one fix with the nearby API. Choosing a test branch leaves your shopping visit and cart intact.
+2. Stand at the agreed in-store test point. Tap **Check inside**. Walk safely beyond the listed radius and tap **Check outside**. The phone compares each new GPS fix and its estimated accuracy with the selected branch boundary. If the two regions overlap, the result is uncertain. Move farther from the boundary and retry. These measurements run locally and grant no access to the store.
+3. Allow camera access. Use **Scan milk barcode** for the Fresh Milk EAN on page 1. Use **Scan entrance QR** for the selected branch, such as FreshMart KOL1. A real branch needs its own plain branch-code QR. Try a different branch's QR as a negative check. Only camera reads qualify.
+4. Choose **Save test report** before leaving the page, refreshing the list or changing branch. The JSON file contains the branch code, times, browser hints, outcomes and location accuracy. It excludes coordinates, camera images, scanned values, session credentials and account details. Keep the file under retailer control since branch and time can still be sensitive.
+
+The result is a browser diagnostic. Even a score of 4/4 cannot establish that an Android phone was present. Record the actual model, Android and browser versions, store lighting, network conditions and observed outcomes separately during a supervised field trial. Also verify a real pack and entrance sign with the retailer. Automated Chromium checks use generated camera frames and controlled location fixes.
