@@ -3,12 +3,19 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QRCodeSVG } from 'qrcode.react';
 import { itemLabel, offerLabel } from '../shared/labels.js';
-import { stores } from '../server/seed.js';
+import { stores as pilotStores } from '../server/seed.js';
 import { executablePath } from './browser.js';
 
 const browser = await chromium.launch({ executablePath });
 try {
   const page = await browser.newPage();
+  const platform = process.argv.includes('--kolkata');
+  const stores = platform
+    ? [...pilotStores, { ...pilotStores[0], name: 'City Grocers' }].map((store, i) => ({
+        ...store,
+        code: 'KOL' + (i + 1),
+      }))
+    : pilotStores;
   const [branch] = stores;
   const [banana, milk] = branch.products;
   const qr = (value) =>
@@ -32,15 +39,15 @@ try {
   </style>
   <h1>SwiftCart · Demo codes</h1>
   <p>Select the mart or scan an entrance QR. Then tap Scan item for each pack below.
-  Compare the two stores using the same pack. The demo skips GPS and moves no money.</p>
-  <section>${stores.map((s) => `<article><b>${s.name}</b>${renderToStaticMarkup(createElement(QRCodeSVG, { value: s.code, marginSize: 4, size: 124 }))}<div>${s.code}</div></article>`).join('')}</section>
+  ${platform ? 'Use a location inside the selected Kolkata mart. For FreshMart use 22.5726, 88.3639. Demo payments move no money.' : 'Compare the two stores using the same pack. The demo skips GPS and moves no money.'}</p>
+  <section style="grid-template-columns:repeat(${stores.length},1fr)">${stores.map((s) => `<article><b>${s.name}</b>${renderToStaticMarkup(createElement(QRCodeSVG, { value: s.code, marginSize: 4, size: 124 }))}<div>${s.code}</div></article>`).join('')}</section>
   <main>${stores[0].products.map((p) => `<article><b>${p.name}</b>${p.pack}<br><svg data-value="${p.barcode}"></svg></article>`).join('')}</main>
   <p>After simulated payment, show the bill QR to a second device signed in through the staff portal as the same store’s exit operator. Confirm the goods once, then try scanning the same bill again.</p>
   <div class="practice">
   <h1>SwiftCart · FreshMart QR practice</h1>
-  <p>Start with a fresh demo database. Sign in or use the guest demo. Tap Scan store QR and use code 1. Scan the packs with Scan item and Scan next item. Finish with the offer QR.</p>
+  <p>Start with a fresh demo database. ${platform ? 'Sign in as a shopper. Tap Scan mart QR and use code 1.' : 'Sign in or use the guest demo. Tap Scan store QR and use code 1.'} Scan the packs with Scan item and Scan next item. Finish with the offer QR.</p>
   <section>
-  <article><b>1 · FreshMart entrance</b>${qr(branch.code)}<div>FRESH</div></article>
+  <article><b>1 · FreshMart entrance</b>${qr(branch.code)}<div>${branch.code}</div></article>
   <article><b>2 · Robusta Banana</b>${qr(itemLabel(branch.code, banana.barcode))}<div>6 pcs · ₹48</div></article>
   <article><b>3 · Fresh Milk</b>${qr(itemLabel(branch.code, milk.barcode))}<div>500 ml · ₹32</div></article>
   <article><b>4 · Banana offer</b>${qr(offerLabel(branch.code, banana.barcode, banana.offer.code))}<div>SAVE8 · ₹40 per pack</div></article>
@@ -59,7 +66,10 @@ try {
       }),
     ),
   );
-  await page.pdf({ path: 'docs/demo-codes.pdf', preferCSSPageSize: true });
+  await page.pdf({
+    path: platform ? 'docs/kolkata-codes.pdf' : 'docs/demo-codes.pdf',
+    preferCSSPageSize: true,
+  });
 } finally {
   await browser.close();
 }
