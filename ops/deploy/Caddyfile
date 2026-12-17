@@ -1,0 +1,34 @@
+{
+  admin off
+  skip_install_trust
+  servers {
+    protocols h1 h2
+  }
+  auto_https disable_redirects
+  http_port 9080
+  https_port 9443
+}
+
+{$SWIFTCART_DOMAIN} {
+  encode gzip zstd
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy same-origin
+    -Server
+  }
+  request_body {
+    max_size 128KB
+  }
+  # app is a private Compose service on the same Docker network.
+  reverse_proxy app:3000 {
+    transport http {
+      network_proxy none
+    }
+  }
+}
+
+http://{$SWIFTCART_DOMAIN} {
+  redir https://{$SWIFTCART_DOMAIN}{uri} permanent
+}

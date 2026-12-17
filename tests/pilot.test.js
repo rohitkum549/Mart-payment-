@@ -23,6 +23,7 @@ const env = {
 test('deployment blocks demo, wrong key mode, absent mappings, reused secrets and temporary storage', () => {
   assert.equal(deploymentConfig(env).demo, false);
   for (const change of [
+    { NODE_ENV: 'production', SWIFTCART_STAGE: 'local' },
     { SWIFTCART_MODE: 'demo' },
     { SWIFTCART_STAGE: 'production' },
     { SWIFTCART_DB: ':memory:' },

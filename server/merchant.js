@@ -24,14 +24,23 @@ export async function verifyMerchant(payments, routes) {
   };
 }
 
+function mapping(value) {
+  try {
+    return JSON.parse(value || '{}');
+  } catch {
+    throw Error('Invalid configuration mapping. Expected a JSON object.');
+  }
+}
 export function deploymentConfig(env) {
-  const stage = env.SWIFTCART_STAGE ?? 'local';
+  const stage = env.SWIFTCART_STAGE ?? (env.NODE_ENV === 'production' ? 'production' : 'local');
   const mode = env.SWIFTCART_MODE ?? 'demo';
   if (!['local', 'sandbox', 'production'].includes(stage) || !['demo', 'razorpay'].includes(mode))
     throw Error('Invalid deployment stage or payment mode.');
+  if (env.NODE_ENV === 'production' && stage === 'local')
+    throw Error('Choose a sandbox or production stage.');
   const demo = mode === 'demo';
-  const routeAccounts = demo ? {} : JSON.parse(env.SWIFTCART_ROUTE_ACCOUNTS || '{}');
-  const posKeys = JSON.parse(env.SWIFTCART_POS_KEYS || '{}');
+  const routeAccounts = demo ? {} : mapping(env.SWIFTCART_ROUTE_ACCOUNTS);
+  const posKeys = mapping(env.SWIFTCART_POS_KEYS);
   posCredentials(posKeys);
   if (stage !== 'local') {
     const prefix = stage === 'production' ? 'rzp_live_' : 'rzp_test_';
