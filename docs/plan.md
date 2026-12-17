@@ -1,5 +1,7 @@
 # Delivery plan
 
+The [store pilot plan](../specs/003-store-pilot/plan.md) and [acceptance tasks](../specs/003-store-pilot/tasks.md) separate deployment rehearsal from Android, bank, POS and production evidence.
+
 For the six marketplace features see the [Spec Kit specification](../specs/002-platform-operations/spec.md), [implementation plan](../specs/002-platform-operations/plan.md) and [task checklist](../specs/002-platform-operations/tasks.md).
 
 The [marketplace plan](marketplace.md) breaks the account, directory, QR offer and retailer routing work into tasks with acceptance checks, dependencies, cost assumptions and operating limits.

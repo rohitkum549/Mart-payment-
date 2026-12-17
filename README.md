@@ -6,6 +6,12 @@ A mobile web self-checkout for Indian grocery stores. Join an enrolled branch, s
 
 [Architecture, tasks and costs](docs/marketplace.md) · [Progress and fixes](docs/status.md) · [Mobile screen guide](docs/design.md#mobile-screen-guide) · [Delivery plan](docs/plan.md) · [Swagger contract](docs/openapi.yaml) · [Demo codes](docs/demo-codes.pdf)
 
+## Store pilot
+
+[Five-part implementation plan](specs/003-store-pilot/plan.md) · [Build and field tasks](specs/003-store-pilot/tasks.md) · [Android checks and deployment guide](docs/pilot.md) · [POS bridge](specs/003-store-pilot/contracts/README.md)
+
+Open `/#device` for the [camera and location checks](docs/screens/device.png). Use `npm run merchant:check` with a configured account for the read-only Razorpay verification. Follow the [container rehearsal](docs/pilot.md#rehearse-without-a-merchant-account) to test the HTTPS app, POS exchange, worker, backup and restore without a merchant account.
+
 ## Run
 
 Use Node.js 24.11 or later and npm. From this repository root run
@@ -52,18 +58,18 @@ Open **Staff → Register a mart or track application**. Use a separate browser 
 
 ## Architecture and API
 
-React and TypeScript run in the browser. ZXing reads frames locally. One Express service serves the compiled UI and 23 operations backed by SQLite. A branch catalogue arrives in one response. Scans, filters and quantity changes need no separate requests. The server rechecks the basket against current prices, computes the amount in paise and records the order for safe retries.
+React and TypeScript run in the browser. ZXing reads frames locally. One Express service serves the compiled UI and 25 operations backed by SQLite. A branch catalogue arrives in one response. Scans, filters and quantity changes need no separate requests. The server rechecks the basket against current prices, computes the amount in paise and records the order for safe retries.
 
 | Method and path under `/api` | Responsibility |
 | --- | --- |
 | GET `/session` | Return shopper, mart directory, order history and staff context |
 | POST and DELETE `/shopper` | Register, sign in or sign out |
 | GET `/settlements` | Admin report of the latest 50 paid orders for this branch |
-| POST `/store` | Resolve branch code, check range, start visit, return shelf |
+| POST `/store` | Resolve branch code and check range. Use `checkOnly` to test the boundary without opening a visit |
 | POST `/orders` | Check active visit and location, validate products and create or resume checkout |
 | GET `/orders/{id}` | Refresh an owned order and recover a missed payment confirmation |
 | POST `/orders/{id}/simulate` | Complete a demo payment only |
-| POST `/webhooks/razorpay` | Verify a signed payment capture |
+| POST `/webhooks/razorpay` | Verify signed payment capture and refund events |
 | POST and DELETE `/staff` | Sign in and sign out |
 | PUT `/products/{barcode}` | Maintain a pack and its optional offer in the admin’s branch |
 | POST `/exit` | Inspect an eligible paid bill or consume the exit code atomically |
@@ -76,6 +82,7 @@ React and TypeScript run in the browser. ZXing reads frames locally. One Express
 | GET `/refunds` | Show this manager’s open refund cases |
 | POST `/orders/{id}/action` | Cancel, request a full refund, approve, decline or check provider status |
 | POST `/recovery` | Issue a key or reset a shopper password and rotate the key |
+| GET and PUT `/pos/{code}` | Read branch sale and return events or synchronise catalogue and stock with the retailer |
 
 ## Repository map
 
@@ -89,7 +96,8 @@ React and TypeScript run in the browser. ZXing reads frames locally. One Express
 | [docs/server.md](docs/server.md) and [docs/payments.md](docs/payments.md) | Branch setup, account provisioning, GPS, Razorpay credentials and reconciliation |
 | [tests](tests) and [docs/qa.md](docs/qa.md) | Contract, API, payment and browser tests plus field checklist |
 | [ops/paperclip](ops/paperclip) and [docs/paperclip.md](docs/paperclip.md) | Optional six-role project package and eight dependent tasks |
-| [scripts](scripts) | Browser selection and reproducible sample labels |
+| [scripts](scripts) | Browser selection, sample labels, POS file bridge and deployment rehearsal |
+| [compose.yaml](compose.yaml) and [ops/deploy](ops/deploy) | Service, worker, TLS proxy and merchant environment template |
 
 ## Verification
 

@@ -2,6 +2,10 @@
 
 Run `node --test tests/api.test.js` from the repository root after installing dependencies. This exercises HTTP routes against disposable SQLite databases, including non-demo paths with a fake Razorpay transport. It makes no bank requests. Run the broader checks listed in the README before handoff.
 
+## Device and deployment evidence
+
+Use [the field guide](pilot.md#physical-android-acceptance) for real phones. The [browser tests](../tests/device.spec.js) simulate camera frames and GPS via a Pixel 7 browser profile. Run `node --test tests/pilot.test.js tests/pos.test.js` for the account, webhook, worker and inventory tests. The separate [deployment rehearsal](pilot.md#rehearse-without-a-merchant-account) uses local HTTPS and temporary storage. These checks cannot establish real settlement or merchant acceptance.
+
 ## Operations checks
 
 Run `node --test tests/operations.test.js` for the server cases and `npm run verify` for the complete release suite including [browser workflows](../tests/operations.spec.js). Follow the [screen walkthrough](operations.md) on an isolated demo. In an authorised merchant test environment repeat these checks with verified sample data.

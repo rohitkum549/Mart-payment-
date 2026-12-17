@@ -13,6 +13,9 @@ The default server listens at `127.0.0.1:3000`. Look for the shop at `/`, Swagge
 | Environment setting | Purpose |
 | --- | --- |
 | `HOST`, `PORT` | Listener address and port. Keep it private behind an HTTPS reverse proxy for phone access. |
+| `SWIFTCART_STAGE` | Use `local`, `sandbox` or `production`. Production Node environments default to the production stage. Follow the [deployment guide](pilot.md). |
+| `SWIFTCART_BEHIND_PROXY` | Set to `1` only for a service reachable exclusively through one trusted reverse proxy. Compose isolates the app behind Caddy. |
+| `SWIFTCART_POS_KEYS` | A JSON mapping from branch codes to independent retailer bearer keys. The [bridge](../specs/003-store-pilot/contracts/README.md) is disabled by default. |
 | `SWIFTCART_MODE` | Defaults to `demo`. Set `razorpay` to require provider credentials, location and secure cookies. |
 | `SWIFTCART_DEMO_GPS` | Set to `1` to require location during demo entry, shopping and payment. Merchant mode always requires it. |
 | `SWIFTCART_DB` | Optional SQLite filename. Defaults to `.data/demo.sqlite`, `.data/test.sqlite` or `.data/live.sqlite`. Use `:memory:` for disposable demos and tests. |

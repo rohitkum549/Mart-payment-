@@ -18,11 +18,15 @@ No shopper, label or store admin can select the destination. Missing configurati
 
 Separate test and live hostnames, infrastructure, staff logins and signage. Never change merchant ownership of a running database.
 
+## Read-only merchant verification
+
+Configure the target environment using [the pilot guide](pilot.md) and run `npm run merchant:check` or the Compose verification job. The check reads `GET /v1/orders?count=1` and `GET /v2/accounts/{id}` for every distinct configured linked account. It validates identity, Route type, activation, hold status and live acceptance when using live keys. Failure to read any required field blocks the check. This verifies API access only. Confirm UPI availability, signature delivery and settlement separately.
+
 ## Merchant test setup
 
 1. Enable UPI and Route on the platform account and configure automatic capture. Verify the currently supported Android intent and QR options with Razorpay. Avoid building an app-side PIN entry form or relying on a manually typed transaction reference.
 2. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` in server environment settings. Use a distinct, high-entropy webhook signing secret. Only the key ID is public. Keep secrets out of browser variables, localStorage, Git and logs. Provider mode requires all three.
-3. Serve over HTTPS. The browser loads the official Checkout script from `https://checkout.razorpay.com/v1/checkout.js`. The server needs HTTPS to `api.razorpay.com`. Allow the current provider's checkout resources, frames and UPI app transitions on test devices. Configure a publicly reachable HTTPS webhook in the matching Razorpay dashboard mode for `payment.captured` at `/api/webhooks/razorpay`. Preserve the original request body and `X-Razorpay-Signature` header.
+3. Serve over HTTPS. The browser loads the official Checkout script from `https://checkout.razorpay.com/v1/checkout.js`. The server needs HTTPS to `api.razorpay.com`. Allow the current provider's checkout resources, frames and UPI app transitions on test devices. Configure a publicly reachable HTTPS webhook in the matching Razorpay dashboard mode for `payment.captured`, `refund.created`, `refund.processed` and `refund.failed` at `/api/webhooks/razorpay`. Preserve the original request body and `X-Razorpay-Signature` header.
 4. Provision a store, products and staff for this mode using [the server guide](server.md). Use the same configuration when starting the server. Run [the pilot gates](qa.md) including provider test payments, callback loss, network interruptions and repeated webhook delivery before any live deployment.
 
 ## Payment lifecycle
@@ -38,7 +42,11 @@ Follow the [refund desk procedure](operations.md#refund-desk) to rehearse full p
 
 ## Reconcile transfers
 
-Run `npm run reconcile` with the matching platform key, secret, webhook secret, mode and database. Schedule it independently of the HTTP process. Each run queries up to 100 captured orders, oldest check first, including previously settled transactions to detect reversals. Size the interval against transaction volume and provider limits. The command reads transfers from the provider and only writes local state. No transfer is retried or created by the job. Investigate any nonzero exit code and monitor delays even on successful runs.
+Run `npm run reconcile` with the matching platform key, secret, webhook secret, mode and database. Compose runs `node server/reconcile.js --watch` with a 60-second pause between passes. Each pass checks up to 50 unresolved payment or refund cases and 50 transfers. It prioritises the oldest checks, including previously settled transfers for reversal detection. The job only makes GET requests. It may update local orders, release confirmed returns and publish POS events. It never creates a charge, refund or transfer. Monitor the time between passes and adjust capacity to provider limits and transaction volume.
+
+Cancelled orders are polled for the first 24 hours after creation. Later signed captures still trigger refund review. Pending and ambiguous refunds are polled when provider refunds are enabled. A matching signed refund for an approved case can complete it even if the initial response was lost. A signed external or partial refund flags a manual exception and blocks an unused bill without assuming physical goods were returned. Resolve exceptions against provider and stock records under operator supervision. There is no automatic override.
+
+Investigate `alert: true` and nonzero one-shot exits. Aggregate transfer counters use the `transfer_` prefix. A reversal is a prompt to reconcile the retailer allocation, including expected reversals after returns.
 
 | Report state | Meaning and action |
 | --- | --- |
@@ -54,7 +62,7 @@ The **Mart transfers** report is restricted to the signed-in admin’s branch. I
 
 - **Uncertain result or interrupted checkout.** Recover the existing order and refresh its status. Avoid submitting a second payment. If status remains pending, a manager should reconcile the order and payment IDs against the matching merchant dashboard.
 - **Provider outage, invalid signature or stale credentials.** Keep the basket with staff until resolved. Check provider status and webhook delivery reports. Rotating the webhook secret can invalidate delayed events signed with the prior secret. Reconcile affected orders against the provider API.
-- **Wrong amount, other method, partial refund or dispute.** Escalate for merchant review. The integration checks capture evidence at issuance. It tracks refunds initiated in this app. External refunds, disputes and bank account reconciliation require separate controls. Establish a manual hold and refund process before a pilot.
+- **Wrong amount, other method, partial refund or dispute.** Escalate for merchant review. The integration checks capture evidence at issuance. Signed external refund notices trigger manual review. Disputes and bank account reconciliation require separate controls. Establish a manual hold and refund process before a pilot.
 - **Accounting.** The printable bill documents the basket. Have the merchant validate GST invoice requirements, records retention and POS stock adjustments before using it for business reporting.
 
 ## Evidence and references

@@ -2,6 +2,18 @@
 
 **17 December 2026 · Ready for a local demonstration.** Seven of the eight [planned milestones](plan.md) have been implemented for the demo. The remaining milestone covers a real store pilot. It includes several independent decisions, so the milestone count cannot predict launch readiness or the time left.
 
+## Store pilot update
+
+[Tasks and evidence](../specs/003-store-pilot/tasks.md) · [Deployment procedure](pilot.md) · [Retailer contract](../specs/003-store-pilot/contracts/README.md)
+
+| Workstream | Completed and verified here | Still requires external access |
+| --- | --- | --- |
+| Android | Phone check screen, real decoder on generated frames, inside, outside, imprecise and permission-denied paths, redacted export | Physical Android handset, actual indoor readings and printed codes |
+| Razorpay | Read-only account checker, held and mismatched account tests, signed callback tests | Merchant test credentials, verified Route account and public webhook delivery |
+| Settlement and refunds | Missed capture recovery, refund replay protection, reversal and external refund review with simulated provider responses | Specific authorised transaction and bank evidence |
+| Retailer POS | Authenticated JSON API, file bridge, isolated cursors, replay protection and inventory updates over local HTTPS | Real retailer vendor mapping and till acceptance |
+| Deployment | Docker database persistence, TLS with a local CA, app health, worker and verified backup restore | Target host, production DNS, secrets, monitoring and launch sign-off |
+
 ## Six requested features
 
 [Spec Kit plan](../specs/002-platform-operations/plan.md) · [18 tasks](../specs/002-platform-operations/tasks.md) · [Operating guide](operations.md) · [Automated checks](qa.md#operations-checks)
@@ -33,7 +45,7 @@
 | Milestone | Status | Delivered | What remains |
 | --- | --- | --- | --- |
 | 1. Design and research | Done for demo | Shopper, manager and exit flows with eight [screen captures](design.md) | Validate with actual store staff and shoppers. |
-| 2. API design | Done | [OpenAPI](openapi.yaml) covers all 23 operations. Swagger UI runs at `/docs/`. | Review integration needs with the retailer. |
+| 2. API design | Done | [OpenAPI](openapi.yaml) covers all 25 operations. Swagger UI runs at `/docs/`. | Review integration needs with the retailer. |
 | 3. Branch access | Done for demo | Directory, two demo stores, shopper accounts and configurable GPS checks | Survey the branch and measure indoor GPS accuracy. |
 | 4. Shopping | Done for demo | Mobile web camera scanner, manual entry, search, quantities and cart recovery | Test physical Android phones and real packaging. |
 | 5. Payment and bills | Implemented, simulated | Razorpay integration, signed payment checks, bill history and QR | Test a merchant account, Android UPI handoff, settlement and refunds. |
@@ -72,7 +84,7 @@
 
 | Component | Status | Evidence |
 | --- | --- | --- |
-| API-only server | Verified | Serves 23 operations and Swagger without a frontend build. Direct cross-origin browser requests are rejected. |
+| API-only server | Verified | Serves 25 operations and Swagger without a frontend build. Direct cross-origin browser requests are rejected. |
 | Shopper app | Verified | Independent build for shopping and bills. The staff link and staff route are excluded. |
 | Staff app | Verified | Independent sign-in and role-based platform, admin or exit view. |
 | Shared data | Verified | Admin changed a pack price to ₹33.50. A shopper bought it at that price in demo mode. Staff confirmed the bill and the shopper saw the verified exit. |
@@ -105,7 +117,8 @@ The [Paperclip package](paperclip.md) contains six roles and eight tasks. Its im
 | Check | Result | Scope |
 | --- | --- | --- |
 | `npm run build` | Passed | TypeScript and production build with two non-blocking Lucide module directive warnings |
-| `npm test` | 31 of 31 passed | 10 API, 5 marketplace, 8 operations, 7 payment adapter and 1 contract test |
-| `npm run test:browser` | 17 of 17 passed | Fifteen combined demo checks plus two API-only and independent client checks |
+| `npm test` | 38 of 38 passed | 10 API, 5 marketplace, 8 operations, 7 payment adapter, 5 pilot, 2 POS and 1 contract test |
+| `npm run test:browser` | 19 of 19 passed | Seventeen combined demo checks plus two API-only and independent client checks |
+| `npm run test:deploy` | Passed | Local sandbox fixture, HTTPS and POS sync, non-root service, worker startup, app restart and verified restore. No provider account was used. |
 | Practice sheet from the previous sprint | Passed in Chromium | All four QR images from page 2 of the generated PDF opened FreshMart and moved the basket from ₹48 to ₹80 to ₹72 against the upgraded demo database. |
 | Physical store trial | Pending | Camera input, GPS and provider responses were simulated. No bank transfer or queue-time measurement took place. |
