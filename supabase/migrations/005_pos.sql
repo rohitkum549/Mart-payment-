@@ -1,13 +1,13 @@
 -- Apply after 004. A branch's feed starts here, without historical backfill.
 begin;
-set local search_path = pg_catalog, mart_management;
+set local search_path = pg_catalog, mart;
 
-create table mart_management.pos_sync (
+create table mart.pos_sync (
   code text primary key references marts(code),
   revision bigint not null default 0 check (revision between 0 and 9007199254740991),
   digest text
 );
-create table mart_management.pos_events (
+create table mart.pos_events (
   cursor bigint generated always as identity (maxvalue 9007199254740991) primary key,
   code text not null references pos_sync(code),
   order_id uuid not null references orders(id),
@@ -19,8 +19,8 @@ create index pos_branch_cursor on pos_events(code,cursor);
 
 -- Allocate cursors only after locking the branch. Otherwise a slower sale could
 -- commit after a higher cursor was acknowledged and disappear from the feed.
-create function mart_management.record_pos_event() returns trigger
-language plpgsql set search_path = pg_catalog, mart_management
+create function mart.record_pos_event() returns trigger
+language plpgsql set search_path = pg_catalog, mart
 as $$
 declare
   event_kind text;
@@ -43,7 +43,7 @@ begin
 end $$;
 create trigger order_pos_event after update of status on orders
   for each row when (old.status is distinct from new.status)
-  execute function mart_management.record_pos_event();
+  execute function mart.record_pos_event();
 
 revoke all on pos_sync,pos_events from public;
 revoke all on function record_pos_event() from public;
@@ -52,8 +52,8 @@ declare target text;
 begin
   foreach target in array array['anon','authenticated','service_role'] loop
     if exists (select from pg_roles where rolname = target) then
-      execute format('revoke all on mart_management.pos_sync,mart_management.pos_events from %I',target);
-      execute format('revoke all on function mart_management.record_pos_event() from %I',target);
+      execute format('revoke all on mart.pos_sync,mart.pos_events from %I',target);
+      execute format('revoke all on function mart.record_pos_event() from %I',target);
     end if;
   end loop;
 end $$;

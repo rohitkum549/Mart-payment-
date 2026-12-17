@@ -16,13 +16,15 @@ try {
     rows: [state],
   } = await db.query(`
     SELECT pg_try_advisory_lock(hashtextextended('swiftcart:migrations',0)) locked,
-           to_regnamespace('mart_management') IS NOT NULL installed,
+           to_regnamespace('mart_management') IS NOT NULL legacy,
            to_regclass('auth.users') IS NOT NULL auth`);
   if (!state.locked) throw Error('Another migration is running.');
   if (!state.auth) throw Error('Start Supabase Auth first.');
   let tables = await installedTables(db);
-  if (state.installed && !revisionPresent(revisions[0], tables))
-    throw Error('Existing schema is not a recognised mart_management installation.');
+  if (state.legacy && !tables.size && !local && !process.argv.includes('--new-mart'))
+    throw Error(
+      'Legacy mart_management detected. Back up and reconcile it before installing an independent mart with --new-mart.',
+    );
   for (const revision of revisions) {
     if (revisionPresent(revision, tables)) {
       console.log('Already installed', revision.file);

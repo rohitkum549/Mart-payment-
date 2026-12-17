@@ -6,7 +6,7 @@ Use this check to compare captured platform payments with their transfers to lin
 
 Apply [migration 006](../supabase/migrations/006_settlements.sql) with the other platform migrations while checkout traffic is paused. Upgrade all application replicas before reopening checkout. This avoids a gap in which a previous application version could still create orders without snapshots. Check the [platform setup guide](platform-setup.md) for the restricted database login and merchant environment.
 
-The reservation transaction saves the exact linked account and INR amount in paise in the private `mart_management.order_settlements` table. Only system transactions can access it. The runtime role cannot update the destination or amount. An older order with no reliable destination is marked `unmapped`. Reconcile it manually against historical merchant records. A current branch mapping cannot prove an earlier payment's destination.
+The reservation transaction saves the exact linked account and INR amount in paise in the private `mart.order_settlements` table. Only system transactions can access it. The runtime role cannot update the destination or amount. An older order with no reliable destination is marked `unmapped`. Reconcile it manually against historical merchant records. A current branch mapping cannot prove an earlier payment's destination.
 
 ## Run the check
 

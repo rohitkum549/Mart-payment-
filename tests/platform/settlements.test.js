@@ -86,7 +86,7 @@ async function purchase(t) {
   };
   provider.read = () => [transfer];
   const snapshot = async () =>
-    (await owner.query('SELECT * FROM mart_management.order_settlements WHERE order_id=$1', [id]))
+    (await owner.query('SELECT * FROM mart.order_settlements WHERE order_id=$1', [id]))
       .rows[0];
   const run = () => reconcileSettlements(tx, payments, 1);
   t.after(() =>

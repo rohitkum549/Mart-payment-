@@ -16,10 +16,20 @@ begin
 end $$;
 grant mart_api to current_user;
 
-create schema mart_management;
-revoke all on schema mart_management from public;
-grant usage on schema mart_management to mart_api;
-set local search_path = pg_catalog, mart_management;
+-- Target the existing, dedicated schema. Never alter unrelated objects or grants.
+create schema if not exists mart;
+do $$
+begin
+  if exists (select from pg_class where relnamespace='mart'::regnamespace)
+    or exists (select from pg_proc where pronamespace='mart'::regnamespace)
+    or exists (select from pg_type where typnamespace='mart'::regnamespace)
+  then
+    raise exception 'Schema mart is not empty. Inspect it before installing SwiftCart.';
+  end if;
+end $$;
+revoke all on schema mart from public;
+grant usage on schema mart to mart_api;
+set local search_path = pg_catalog, mart;
 
 -- Keep PostGIS in its existing schema. A fresh Supabase project uses extensions.
 do $$
@@ -30,11 +40,11 @@ begin
   end if;
 end $$;
 
-create table mart_management.areas (
+create table mart.areas (
   name text primary key check (length(btrim(name)) between 1 and 80)
 );
 
-create table mart_management.profiles (
+create table mart.profiles (
   id uuid primary key references auth.users(id),
   email text not null unique check (email = lower(btrim(email)) and length(email) between 3 and 320),
   role text not null default 'shopper',
@@ -50,7 +60,7 @@ create table mart_management.profiles (
 create index profiles_area on profiles(area) where area is not null;
 create index profiles_branch on profiles(code) where code is not null;
 
-create table mart_management.portal_sessions (
+create table mart.portal_sessions (
   digest text primary key check (digest <> ''),
   user_id uuid not null references profiles(id) on delete cascade,
   role text not null check (role in ('shopper','admin','super_admin','catalogue','exit')),
@@ -59,14 +69,14 @@ create table mart_management.portal_sessions (
 create index portal_sessions_user on portal_sessions(user_id);
 create index portal_sessions_expiry on portal_sessions(expires_at);
 
-create table mart_management.login_limits (
+create table mart.login_limits (
   key text primary key,
   attempts integer not null check (attempts >= 0),
   resets_at timestamptz not null
 );
 create index login_limits_expiry on login_limits(resets_at);
 
-create table mart_management.marts (
+create table mart.marts (
   code text primary key check (code ~ '^[A-Z0-9_-]{1,32}$'),
   name text not null check (length(btrim(name)) between 1 and 80),
   address text not null check (length(btrim(address)) between 1 and 200),
@@ -77,7 +87,7 @@ create table mart_management.marts (
   status text not null default 'pending' check (status in ('pending','active','suspended','rejected')),
   proposed_by uuid references profiles(id)
 );
-alter table mart_management.profiles add foreign key (code) references marts(code);
+alter table mart.profiles add foreign key (code) references marts(code);
 create index marts_proposer on marts(proposed_by);
 create index marts_area_status on marts(area,status);
 
@@ -94,14 +104,14 @@ begin
   if ext = 'extensions' then
     grant usage on schema extensions to mart_api;
   end if;
-  execute format('alter table mart_management.marts
+  execute format('alter table mart.marts
     add location %1$I.geography(point,4326) generated always as
     (%1$I.st_setsrid(%1$I.st_makepoint(longitude,latitude),4326)::%1$I.geography) stored', ext);
 end $$;
 create index marts_nearby on marts using gist (location) where status = 'active';
 
 -- A pack's price, offer and stock belong to one branch, even for a shared GTIN.
-create table mart_management.products (
+create table mart.products (
   code text not null references marts(code),
   barcode text not null check (barcode ~ '^[0-9]{4,18}$'),
   name text not null check (length(btrim(name)) between 1 and 80),
@@ -122,7 +132,7 @@ create table mart_management.products (
   ) is true)
 );
 
-create table mart_management.visits (
+create table mart.visits (
   user_id uuid primary key references profiles(id) on delete cascade,
   code text not null references marts(code),
   expires_at timestamptz not null
@@ -130,7 +140,7 @@ create table mart_management.visits (
 create index visits_code on visits(code);
 create index visits_expiry on visits(expires_at);
 
-create table mart_management.carts (
+create table mart.carts (
   user_id uuid not null references profiles(id) on delete cascade,
   code text not null references marts(code),
   version integer not null default 0 check (version >= 0),
@@ -138,7 +148,7 @@ create table mart_management.carts (
 );
 create index carts_branch on carts(code);
 
-create table mart_management.cart_items (
+create table mart.cart_items (
   user_id uuid not null,
   code text not null,
   barcode text not null,
@@ -152,7 +162,7 @@ create table mart_management.cart_items (
 create index cart_items_product on cart_items(code,barcode);
 
 -- Receipt lines are a historical snapshot. Catalogue edits must never reprice them.
-create table mart_management.orders (
+create table mart.orders (
   id uuid primary key,
   user_id uuid not null references profiles(id),
   code text not null references marts(code),
@@ -180,7 +190,7 @@ create index orders_history on orders(user_id,created_at desc,id);
 create index orders_branch_status on orders(code,status,created_at);
 create index orders_expiring on orders(expires_at) where status = 'pending';
 
-create table mart_management.returns (
+create table mart.returns (
   order_id uuid primary key references orders(id),
   reason text not null check (length(btrim(reason)) between 1 and 200),
   decision text check (length(decision) <= 200),
@@ -191,7 +201,7 @@ create table mart_management.returns (
 );
 create index returns_reviewer on returns(reviewed_by);
 
-create table mart_management.audit (
+create table mart.audit (
   id bigint generated always as identity primary key,
   actor uuid references profiles(id),
   event text not null,
@@ -202,12 +212,12 @@ create index audit_actor_time on audit(actor,created_at desc);
 
 -- Express sets both values transaction-locally after verifying the Supabase identity.
 -- Role names alone cannot grant a staff portal. Recheck assignment and revocation here.
-create function mart_management.actor_id() returns uuid
+create function mart.actor_id() returns uuid
 language sql stable set search_path = pg_catalog
 as $$ select nullif(current_setting('app.user_id', true),'')::uuid $$;
 
 -- Only this lookup needs owner rights, to avoid recursive RLS on profiles.
-create function mart_management.portal() returns text
+create function mart.portal() returns text
 language sql stable security definer set search_path = pg_catalog
 as $$
   select case
@@ -215,30 +225,30 @@ as $$
       then 'system'
     else (
       select current_setting('app.role',true)
-      from mart_management.profiles
-      where id = mart_management.actor_id() and not disabled
+      from mart.profiles
+      where id = mart.actor_id() and not disabled
         and current_setting('app.role',true) in ('shopper',role)
     )
   end
 $$;
 
 -- Non-system staff can only change assignment fields, never login identity or account state.
-create function mart_management.protect_profile() returns trigger
+create function mart.protect_profile() returns trigger
 language plpgsql set search_path = pg_catalog
 as $$
 begin
-  if mart_management.portal() is distinct from 'system'
+  if mart.portal() is distinct from 'system'
      and (new.id,new.email,new.disabled) is distinct from (old.id,old.email,old.disabled) then
     raise insufficient_privilege using message = 'Identity fields are managed by the sign-in service';
   end if;
   return new;
 end $$;
 create trigger profile_identity before update on profiles
-  for each row execute function mart_management.protect_profile();
+  for each row execute function mart.protect_profile();
 
 -- Prevent a grant to a stale email when a user changes their address in Auth.
 -- Revocation is always allowed, even if the email no longer matches.
-create function mart_management.check_staff_identity() returns trigger
+create function mart.check_staff_identity() returns trigger
 language plpgsql security definer set search_path = pg_catalog
 as $$
 begin
@@ -251,37 +261,37 @@ begin
   return new;
 end $$;
 create trigger verified_staff before update of role,area,code on profiles
-  for each row execute function mart_management.check_staff_identity();
+  for each row execute function mart.check_staff_identity();
 
 -- A change of assignment invalidates existing staff sessions, even if the old
 -- assignment is restored before the next API request.
-create function mart_management.revoke_sessions() returns trigger
+create function mart.revoke_sessions() returns trigger
 language plpgsql security definer set search_path = pg_catalog
 as $$
 begin
-  delete from mart_management.portal_sessions
+  delete from mart.portal_sessions
     where user_id = old.id and (new.disabled or role <> 'shopper');
   return new;
 end $$;
 create trigger profile_assignment after update on profiles
   for each row when ((new.role,new.area,new.code,new.disabled)
                   is distinct from (old.role,old.area,old.code,old.disabled))
-  execute function mart_management.revoke_sessions();
+  execute function mart.revoke_sessions();
 
 -- Do not inherit any automatic Data API grants on these objects.
-revoke all on all tables in schema mart_management from public;
-revoke all on all functions in schema mart_management from public;
-revoke all on all sequences in schema mart_management from public;
+revoke all on all tables in schema mart from public;
+revoke all on all functions in schema mart from public;
+revoke all on all sequences in schema mart from public;
 do $$
 declare
   target text;
 begin
   foreach target in array array['anon','authenticated','service_role'] loop
     if exists (select from pg_roles where rolname = target) then
-      execute format('revoke all on schema mart_management from %I',target);
-      execute format('revoke all on all tables in schema mart_management from %I',target);
-      execute format('revoke all on all functions in schema mart_management from %I',target);
-      execute format('revoke all on all sequences in schema mart_management from %I',target);
+      execute format('revoke all on schema mart from %I',target);
+      execute format('revoke all on all tables in schema mart from %I',target);
+      execute format('revoke all on all functions in schema mart from %I',target);
+      execute format('revoke all on all sequences in schema mart from %I',target);
     end if;
   end loop;
 
@@ -289,10 +299,10 @@ begin
     'profiles','areas','portal_sessions','login_limits','marts','products',
     'visits','carts','cart_items','orders','returns','audit'
   ] loop
-    execute format('alter table mart_management.%I enable row level security', target);
-    execute format('create policy server_only on mart_management.%I to mart_api
-      using ((select mart_management.portal()) = ''system'')
-      with check ((select mart_management.portal()) = ''system'')', target);
+    execute format('alter table mart.%I enable row level security', target);
+    execute format('create policy server_only on mart.%I to mart_api
+      using ((select mart.portal()) = ''system'')
+      with check ((select mart.portal()) = ''system'')', target);
   end loop;
 end $$;
 
@@ -341,11 +351,11 @@ create policy shopper_visit on visits to mart_api
     and expires_at > now() and expires_at <= now() + interval '24 hours'
     and exists (select from marts where code = visits.code and status = 'active'));
 
-create function mart_management.visiting() returns text
+create function mart.visiting() returns text
 language sql stable set search_path = pg_catalog
 as $$
-  select v.code from mart_management.visits v join mart_management.marts m on m.code = v.code
-  where v.user_id = mart_management.actor_id() and v.expires_at > now() and m.status = 'active'
+  select v.code from mart.visits v join mart.marts m on m.code = v.code
+  where v.user_id = mart.actor_id() and v.expires_at > now() and m.status = 'active'
 $$;
 revoke all on function visiting() from public;
 grant execute on function visiting() to mart_api;

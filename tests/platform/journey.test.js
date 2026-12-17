@@ -30,7 +30,7 @@ test('only the first verified shopper can bootstrap, and an outdated email canno
     promisify(execFile)(process.execPath, ['scripts/platform-bootstrap.js', agent.identity.email]);
   // Isolate the bootstrap test in this suite's fresh stack before any super admin is assigned.
   const existing = await owner.query(
-    "select id from mart_management.profiles where role='super_admin'",
+    "select id from mart.profiles where role='super_admin'",
   );
   if (!existing.rowCount) await promote(first);
   await assert.rejects(promote(second), /super admin already exists/);
@@ -45,7 +45,7 @@ test('only the first verified shopper can bootstrap, and an outdated email canno
     .expect(403);
   assert.equal(
     (
-      await owner.query('SELECT role FROM mart_management.profiles WHERE id=$1', [
+      await owner.query('SELECT role FROM mart.profiles WHERE id=$1', [
         second.identity.id,
       ])
     ).rows[0].role,
@@ -254,7 +254,7 @@ test('return review is scoped, invalidates the QR and releases stock only once',
   const stock = async () =>
     (
       await owner.query(
-        "SELECT stock FROM mart_management.products WHERE code='KOL1' AND barcode='2000000000046'",
+        "SELECT stock FROM mart.products WHERE code='KOL1' AND barcode='2000000000046'",
       )
     ).rows[0].stock;
   const before = await stock();

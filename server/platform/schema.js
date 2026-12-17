@@ -2,7 +2,7 @@
 // through the Supabase SQL editor, which does not use the Node migration runner.
 export const revisions = [
   {
-    file: '004_mart_management.sql',
+    file: '004_mart.sql',
     tables: [
       'profiles',
       'areas',
@@ -30,7 +30,7 @@ export async function installedTables(db) {
         AND has_schema_privilege(r.oid,n.oid,'USAGE')
         AND has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE')) AS exposed
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='mart_management' AND c.relkind IN ('r','p')`);
+    WHERE n.nspname='mart' AND c.relkind IN ('r','p')`);
   return new Map(rows.map((row) => [row.name, row]));
 }
 
@@ -42,7 +42,7 @@ export function revisionPresent(revision, tables) {
   for (const name of present) {
     const { rls, protected: policies, exposed } = tables.get(name);
     if (!rls || !policies || exposed)
-      throw Error('Review access policies on mart_management.' + name);
+      throw Error('Review access policies on mart.' + name);
   }
   return true;
 }
