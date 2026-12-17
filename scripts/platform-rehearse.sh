@@ -8,6 +8,10 @@ mkdir -p scratch
 tmp=$(mktemp -d "$PWD/scratch/https.XXXXXXXX")
 export TEST_CERT_DIR="$tmp/certs"
 mkdir "$TEST_CERT_DIR"
+# The edge drops all capabilities. A private checkout can leave non-secret
+# bind mounts unreadable, so mount an isolated copy with explicit permissions.
+install -m 0644 ops/deploy/Caddyfile "$tmp/Caddyfile"
+export SWIFTCART_CADDYFILE="$tmp/Caddyfile"
 export SWIFTCART_RUNTIME_ENV="$tmp/runtime.env"
 export SWIFTCART_IMAGE="${SWIFTCART_REHEARSAL_IMAGE:-swiftcart:platform}"
 export SWIFTCART_DOMAIN=localhost SWIFTCART_STAGE=sandbox
@@ -50,7 +54,19 @@ chmod 755 "$TEST_CERT_DIR"
 chmod 644 "$TEST_CERT_DIR/server.crt"
 stack config --quiet
 stack up --pull never --no-build -d postgres auth gateway
-curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "http://127.0.0.1:$LOCAL_AUTH_PORT/health" >/dev/null
+# Docker can publish a port before GoTrue accepts requests. Retry only the
+# idempotent health checks, including empty replies and gateway startup errors.
+wait_for_health() {
+  local url="$1"
+  shift
+  curl --noproxy localhost,127.0.0.1 --retry 30 --retry-delay 1 --retry-all-errors \
+    --retry-max-time 45 --max-time 4 -fsS "$url" "$@" -o "$tmp/health.json" 2>"$tmp/health.err" || {
+    echo "Timed out waiting for $url" >&2
+    tail -1 "$tmp/health.err" >&2
+    return 1
+  }
+}
+wait_for_health "http://127.0.0.1:$LOCAL_AUTH_PORT/health"
 node --env-file="$tmp/local.env" scripts/platform-migrate.js --local
 # Production Compose requires the real merchant preflight. This isolated job
 # substitutes only the provider GET transport, then starts the same services.
@@ -75,11 +91,15 @@ for i in {1..25}; do
   if stack exec -T edge cat /data/caddy/pki/authorities/local/root.crt >"$tmp/edge.crt" 2>/dev/null; then break; fi
   sleep 1
 done
-probe() {
-  curl --noproxy localhost --retry 5 --retry-connrefused --retry-delay 1 --max-time 8 \
-    --cacert "$tmp/edge.crt" -fsS "$origin$1" "${@:2}"
+test -s "$tmp/edge.crt" || { echo 'Missing Caddy root certificate' >&2; exit 1; }
+wait_for_app() {
+  wait_for_health "$origin/healthz" --cacert "$tmp/edge.crt"
+  grep -q '"ready":true' "$tmp/health.json"
 }
-probe /healthz | grep -q '"ready":true'
+probe() {
+  curl --noproxy localhost --max-time 8 --cacert "$tmp/edge.crt" -fsS "$origin$1" "${@:2}"
+}
+wait_for_app
 stack exec -T app sh -ec 'test "$(id -u)" != 0'
 stack exec -T worker node server/platform/reconcile.js
 probe / | grep -q 'In-store checkout'
@@ -95,6 +115,7 @@ cat >"$tmp/new.json" <<'JSON'
 JSON
 node scripts/pos.js push KOL1 "$tmp/new.json" | grep -q '"replayed":false'
 stack restart app >/dev/null
+wait_for_app
 probe /api/session -b "$tmp/cookies" | grep -q '"role":"shopper"'
 node scripts/pos.js push KOL1 "$tmp/new.json" | grep -q '"replayed":true'
 probe /api/visit -H 'Content-Type: application/json' -b "$tmp/cookies" \
