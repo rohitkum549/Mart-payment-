@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: SwiftCart
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Same-origin JSON. Money is INR paise, tax inclusive. Times are UTC ISO 8601.
     Start with GET /session. Register or sign in through /shopper before entering a merchant store. Staff has a separate cookie.
@@ -423,8 +423,58 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/NewKey'}
         default: {$ref: '#/components/responses/Error'}
+  /pos/{code}:
+    parameters:
+      - {in: path, name: code, required: true, schema: {type: string}}
+    get:
+      operationId: posFeed
+      summary: Read up to 100 sale and return events in cursor order for this branch
+      security: [{retailer: []}]
+      parameters:
+        - {in: query, name: after, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Persist next after applying events. Drain all pages before submitting stock.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PosFeed'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: posSync
+      summary: Atomically import branch packs and available quantities net of active holds
+      security: [{retailer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, through, products]
+              properties:
+                revision: {type: integer, minimum: 1, description: Previous revision plus one}
+                through: {type: integer, minimum: 0, description: Last event cursor included in the counts}
+                products:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {$ref: '#/components/schemas/PosPack'}
+      responses:
+        '200':
+          description: Batch committed or identical latest batch replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, revision, replayed]
+                properties:
+                  code: {type: string}
+                  revision: {type: integer}
+                  replayed: {type: boolean}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
+    retailer: {type: http, scheme: bearer, description: One independent random key per branch}
     guest: {type: apiKey, in: cookie, name: guest}
     staff: {type: apiKey, in: cookie, name: staff}
   parameters:
@@ -589,6 +639,55 @@ components:
         latitude: {type: number, minimum: -90, maximum: 90}
         longitude: {type: number, minimum: -180, maximum: 180}
         accuracy: {type: number, description: Metres}
+    PosPack:
+      type: object
+      required: [barcode, name, pack, price, category, active, stock]
+      properties:
+        barcode: {type: string, pattern: '^[0-9]{4,18}$'}
+        name: {type: string, maxLength: 80}
+        pack: {type: string, maxLength: 40}
+        category: {type: string, maxLength: 40}
+        price: {type: integer, minimum: 1, maximum: 10000000}
+        offer:
+          type: object
+          nullable: true
+          required: [code, price, expiresAt]
+          properties:
+            code: {type: string, pattern: '^[A-Z0-9_-]{1,32}$'}
+            price: {type: integer, minimum: 1, description: Discounted unit price below regular price}
+            expiresAt: {type: string, format: date-time}
+        stock: {type: integer, minimum: 0, maximum: 10000000, description: Physical on-hand count before subtracting active reservations}
+        active: {type: boolean}
+        image: {type: integer, minimum: 0, maximum: 8, nullable: true}
+    PosFeed:
+      type: object
+      required: [code, revision, next, more, events]
+      properties:
+        code: {type: string}
+        revision: {type: integer}
+        next: {type: integer}
+        more: {type: boolean}
+        events:
+          type: array
+          items:
+            type: object
+            required: [cursor, kind, orderId, createdAt, total, items]
+            properties:
+              cursor: {type: integer}
+              kind: {type: string, enum: [sale, return]}
+              orderId: {type: string, format: uuid}
+              createdAt: {type: string, format: date-time}
+              total: {type: integer, description: Positive total in paise for either direction}
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [barcode, quantity, price]
+                  properties:
+                    barcode: {type: string}
+                    quantity: {type: integer}
+                    price: {type: integer}
+                    offerCode: {type: string}
     Product:
       type: object
       required: [barcode, name, pack, price, category, active]

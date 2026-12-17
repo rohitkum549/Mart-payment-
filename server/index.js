@@ -16,6 +16,7 @@ const app = createApp({
   demoGps: process.env.SWIFTCART_DEMO_GPS === '1',
   payments,
   allowRefunds: process.env.SWIFTCART_REFUNDS === '1',
+  posKeys: JSON.parse(process.env.SWIFTCART_POS_KEYS || '{}'),
   routeAccounts: demo ? {} : JSON.parse(process.env.SWIFTCART_ROUTE_ACCOUNTS || '{}'),
   dbPath: process.env.SWIFTCART_DB,
 });

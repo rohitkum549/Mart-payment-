@@ -1,3 +1,4 @@
+import { registerPos } from './pos.js';
 import { registerPlatform } from './platform.js';
 import { registerActions } from './actions.js';
 import { ensureOpen } from './operations-db.js';
@@ -16,6 +17,7 @@ export function createApp({
   secureCookies = !demo,
   demoGps = false,
   routeAccounts = {},
+  posKeys = {},
   allowRefunds = false,
 } = {}) {
   if (!demo && !payments?.keyId) throw new Error('Merchant mode requires a payment provider.');
@@ -71,6 +73,7 @@ export function createApp({
     history: (id) => history(db, id),
   });
 
+  registerPos(app, db, posKeys);
   registerPlatform(app, { db, demo, throttle, routeAccounts });
   registerActions(app, { db, demo, payments, allowRefunds });
   app.post('/api/store', (req, res) => {

@@ -1,3 +1,4 @@
+import { postSale } from './pos.js';
 import { guest, staff } from './auth.js';
 import { transaction } from './db.js';
 import { audit } from './operations-db.js';
@@ -127,7 +128,10 @@ export function registerActions(app, { db, demo, payments, allowRefunds }) {
             : result.status === 'pending'
               ? 'processing'
               : 'review';
-        if (state === 'refunded') release(db, id);
+        if (state === 'refunded') {
+          release(db, id);
+          postSale(db, id, 'return');
+        }
         db.prepare('UPDATE terms SET state=?,refundId=COALESCE(refundId,?) WHERE orderId=?').run(
           state,
           matches ? result.id : null,

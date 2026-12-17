@@ -19,6 +19,18 @@ export function transaction(db, work) {
   }
 }
 
+function posSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pos_events(
+      cursor INTEGER PRIMARY KEY, code TEXT NOT NULL REFERENCES stores(code),
+      orderId TEXT NOT NULL REFERENCES orders(id), kind TEXT NOT NULL CHECK(kind IN ('sale','return')),
+      createdAt TEXT NOT NULL, UNIQUE(orderId,kind));
+    CREATE INDEX IF NOT EXISTS pos_feed ON pos_events(code,cursor);
+    CREATE TABLE IF NOT EXISTS pos_sync(
+      code TEXT PRIMARY KEY REFERENCES stores(code), revision INTEGER NOT NULL, digest TEXT NOT NULL);
+  `);
+}
+
 export function databaseMode(demo, keyId) {
   if (demo) return 'demo';
   return keyId?.startsWith('rzp_live_') ? 'live' : 'test';
@@ -84,6 +96,7 @@ export function openDatabase(mode, dbPath = resolve('.data', mode + '.sqlite')) 
       if (config && config.mode !== mode)
         throw new Error('Database belongs to a different payment mode.');
       operationsSchema(db);
+      posSchema(db);
       if (mode === 'demo' && !db.prepare('SELECT 1 FROM operators LIMIT 1').get())
         savePlatform(db, 'operator', 'swiftcart', true);
       // Preserve all existing counts and only initialise packs predating inventory.

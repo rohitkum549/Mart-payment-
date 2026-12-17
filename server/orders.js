@@ -1,3 +1,4 @@
+import { postSale } from './pos.js';
 import { resolved, terms } from './actions.js';
 import { ensureOpen, priceSplit } from './operations-db.js';
 import { expireHolds, reserve } from './stock.js';
@@ -62,10 +63,12 @@ function capture(db, id, paymentId) {
   return transaction(db, () => {
     const duplicate = db.prepare('SELECT id FROM orders WHERE paymentId=?').get(paymentId);
     requireThat(!duplicate || duplicate.id === id, 409, 'Payment already linked to another bill.');
-    db.prepare(
-      `UPDATE orders SET status='paid', token=?, paymentId=?, paidAt=?
+    const recorded = db
+      .prepare(
+        `UPDATE orders SET status='paid', token=?, paymentId=?, paidAt=?
       WHERE id=? AND status='pending'`,
-    ).run(randomBytes(12).toString('hex').toUpperCase(), paymentId, new Date().toISOString(), id);
+      )
+      .run(randomBytes(12).toString('hex').toUpperCase(), paymentId, new Date().toISOString(), id);
     // If capture arrived after the hold ended, it is a refund case, never an exit.
     db.prepare(
       `UPDATE terms SET expires=NULL,
@@ -75,6 +78,7 @@ function capture(db, id, paymentId) {
     ).run(id);
     const order = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
     requireThat(order.paymentId === paymentId, 409, 'Bill already has a different payment.');
+    if (recorded.changes) postSale(db, id, 'sale');
     return order;
   });
 }

@@ -219,7 +219,7 @@ test('manager updates a price and shopper must review the change', async ({ page
 
 test('Swagger displays the installed routes', async ({ page }) => {
   await page.goto('/docs/');
-  await expect(page.locator('.opblock')).toHaveCount(23);
+  await expect(page.locator('.opblock')).toHaveCount(25);
 });
 
 test('GPS demo gates entrance, hides the shelf on leaving and rechecks payment', async ({
