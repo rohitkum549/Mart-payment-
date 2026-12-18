@@ -1,7 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { preflight } from '../server/platform/preflight.js';
 import { revisionPresent } from '../server/platform/schema.js';
+
+test('the Supabase SQL Editor installer matches the migrations and verification query', () => {
+  const generator = fileURLToPath(new URL('../scripts/platform-sql.js', import.meta.url));
+  const generated = execFileSync(process.execPath, [generator], { encoding: 'utf8' });
+  const installer = readFileSync(new URL('../supabase/mart-setup.sql', import.meta.url), 'utf8');
+  assert.equal(
+    installer.replaceAll('\r\n', '\n'),
+    generated.replaceAll('\r\n', '\n'),
+    'Regenerate supabase/mart-setup.sql with node scripts/platform-sql.js',
+  );
+});
 
 test('preflight lists missing settings without attempting a checkout or login', async () => {
   let calls = 0;

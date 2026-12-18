@@ -28,21 +28,21 @@ The single review branch is `feature/supabase-platform`, based on the merge of P
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |
-| Node unit, server and contract tests | 52 | 0 |
+| Node unit, server, SQL installer and contract tests | 53 | 0 |
 | Existing pilot browser regressions | 19 | 0 |
 | PostGIS, GoTrue, payment, inventory and settlement integrations | 18 | 0 |
 | Platform browser journeys | 10 | 0 |
-| **Total** | **99** | **0** |
+| **Total** | **100** | **0** |
 
-The release checks ran with `npm run verify` and `npm run test:platform`. The local platform tests started with an empty, pre-created `mart` schema. The migration runner completed twice without duplicating data. A separate fresh installation using the SQL editor bundle confirmed the expected relationships and rejected an attempt to install over populated tables.
+The release checks ran with `npm run verify` and `npm run test:platform`. The local platform tests started with an empty, pre-created `mart` schema. The migration runner completed twice without duplicating data. The installer test checks that the committed SQL matches the migration files and verification query. A separate run of the [SQL Editor installer](../../supabase/mart-setup.sql) on a fresh local database confirmed all 15 tables, 31 policies and 22 foreign keys. The second attempt stopped without changing the inventory. The IDE migration runner then recognised all three revisions and the restricted runtime login passed the database check.
 
-**Additional HTTPS rehearsal passed.** The image used cached npm packages. `npm run test:platform:deploy` verified local TLS connections to PostgreSQL and GoTrue, secure cookies, the non-root API, worker startup, authenticated retailer inventory import, replay protection and session persistence after an application restart. The merchant read checks used controlled provider responses. This rehearsal is separate from the 99 automated tests.
+**Additional HTTPS rehearsal passed.** The image used cached npm packages. `npm run test:platform:deploy` verified local TLS connections to PostgreSQL and GoTrue, secure cookies, the non-root API, worker startup, authenticated retailer inventory import, replay protection and session persistence after an application restart. The merchant read checks used controlled provider responses. This rehearsal is separate from the 100 automated tests.
 
 ## Remaining external acceptance
 
 | Gate | Evidence still needed |
 | --- | --- |
-| Hosted Supabase | The hosted mart schema was not modified. Connector migration access, runtime login, publishable key, email confirmation and checks in the target project are pending |
+| Hosted Supabase | Cloud network access blocked the hosted migration. Use the [IDE or SQL Editor guide](../../supabase/README.md) to check the target, install missing revisions and verify the restricted login, Auth settings and email delivery |
 | Physical Android | Camera on real packaging, store lighting, permissions, GPS uncertainty, weak connectivity and device handoff |
 | Merchant | Authorised Razorpay test and live checks, actual UPI capture, linked-account settlement and refund reversal |
 | Retailer and deployment | Retailer catalogue and POS reconciliation, HTTPS host, monitoring, restore rehearsal, tax invoice approval and sign-off |

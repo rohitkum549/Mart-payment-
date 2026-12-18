@@ -2,6 +2,8 @@
 
 ## Authenticated platform with Supabase
 
+**Connecting your own Supabase project?** Follow the [IDE and SQL Editor guide](supabase/README.md). The [single SQL installer](supabase/mart-setup.sql) sets up an empty `mart` schema. The [read-only inventory](supabase/verify.sql) checks existing tables, policies and relationships.
+
 Start here for customer registration, separate staff logins, nearby Kolkata marts, account-specific carts, barcode and QR scanning, payment, exit checks and return review. Use Node 24.11+, Bash and Docker Compose v2.
 
 ```sh
@@ -14,6 +16,8 @@ Open [SwiftCart](http://127.0.0.1:3000/) and create a shopper account. The local
 [Verification report and screenshots](specs/004-supabase-platform/tasks.md) · [Architecture and sequences](docs/platform-architecture.md) · [21-operation OpenAPI contract](docs/platform.openapi.yaml) · [Kolkata practice labels](docs/kolkata-codes.pdf)
 
 [Verify the mart schema and login](docs/mart-verification.md) · [Phone test](docs/platform-device.md) · [POS setup](docs/platform-pos.md) · [Settlement checks](docs/platform-settlements.md)
+
+[Implementation plan](specs/004-supabase-platform/plan.md) · [Database contract](specs/004-supabase-platform/data.md) · [Archived design proposal and pilot label](docs/archive/README.md)
 
 ## Earlier SQLite pilot
 
