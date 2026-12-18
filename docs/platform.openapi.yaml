@@ -1,0 +1,832 @@
+openapi: 3.0.3
+info:
+  title: SwiftCart authenticated mart platform
+  version: 2.0.0
+  description: |
+    The API uses a same-origin HttpOnly session cookie. Sign in through POST /session.
+    Choose the intended portal when signing in. The server checks the current database
+    assignment for every staff operation. All amounts are integer INR paise.
+    Distances and GPS accuracy are in metres. Timestamps use ISO 8601.
+    Errors return a JSON object with an error message. Common statuses include
+    400 invalid input, 401 missing or expired login, 403 forbidden role or location,
+    404 inaccessible resource, 409 conflicting state, 429 rate limit and 5xx upstream
+    or service errors. Use a fresh visit to review stale prices or an outdated cart.
+servers:
+  - url: /api
+tags:
+  - name: Identity
+  - name: Shopping
+  - name: Orders
+  - name: Staff
+  - name: Payments
+  - name: Retailer
+security:
+  - session: []
+
+paths:
+  /session:
+    get:
+      operationId: getSession
+      tags: [Identity]
+      summary: Read the active portal and payment mode
+      security: [{}, { session: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: openSession
+      tags: [Identity]
+      summary: Register a shopper or sign in to an authorised portal
+      description: |
+        Only a shopper can register. A staff account needs a current assignment.
+        A successful login sets the HttpOnly mart_session cookie for up to one hour.
+        When verificationRequired is true, verify the email and sign in to create a session.
+        Use the shopper portal for personal shopping even if the account also has a staff role.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+            examples:
+              registerShopper:
+                value: { action: register, email: shopper@example.org, password: replace-with-your-password, role: shopper }
+              signInShopper:
+                value: { action: login, email: shopper@example.org, password: replace-with-your-password, role: shopper }
+              signInAreaAdmin:
+                value: { action: login, email: area@example.org, password: replace-with-your-password, role: admin }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: closeSession
+      tags: [Identity]
+      summary: Sign out and clear the session cookie
+      security: [{}, { session: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /nearby:
+    post:
+      operationId: findNearbyMarts
+      tags: [Shopping]
+      x-roles: [shopper]
+      summary: Find up to 20 active marts within 5 km
+      description: Results are sorted by distance. Select a mart and start a visit to access its shelf.
+      requestBody:
+        $ref: '#/components/requestBodies/Position'
+      responses:
+        '200':
+          description: Matching marts with distances from the provided fix
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items: { $ref: '#/components/schemas/Mart' }
+        default: { $ref: '#/components/responses/Error' }
+  /visit:
+    post:
+      operationId: enterMart
+      tags: [Shopping]
+      x-roles: [shopper]
+      summary: Start or renew a visit and review this shopper’s cart
+      description: Visits last two hours. A location fix must fit inside the mart radius including its uncertainty. A successful visit replaces the previous active visit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, position]
+              properties:
+                code: { $ref: '#/components/schemas/Code' }
+                position: { $ref: '#/components/schemas/Position' }
+      responses:
+        '200':
+          description: Active mart, products and account-specific cart
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mart, products, cart]
+                properties:
+                  mart: { $ref: '#/components/schemas/Mart' }
+                  products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  cart: { $ref: '#/components/schemas/Cart' }
+        default: { $ref: '#/components/responses/Error' }
+  /cart:
+    put:
+      operationId: changeCart
+      tags: [Shopping]
+      x-roles: [shopper]
+      summary: Scan a pack or offer, or set a line’s quantity
+      description: |
+        Submit the most recently returned cart version. A pack scan adds one unit.
+        A quantity of zero removes a line. A valid offer discounts existing units
+        of a pack or adds one discounted unit if absent. Repeating it adds no units.
+        Submit fresh coordinates even for manual barcode and quantity changes.
+        A stale version or unavailable price requires a fresh visit and review.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CartChange' }
+            examples:
+              barcode:
+                value:
+                  code: KOL1
+                  position: { latitude: 22.5726, longitude: 88.3639, accuracy: 8 }
+                  version: 0
+                  scan: '2000000000015'
+              item:
+                value:
+                  code: KOL1
+                  position: { latitude: 22.5726, longitude: 88.3639, accuracy: 8 }
+                  version: 1
+                  scan: 'SC1:ITEM:KOL1:2000000000022'
+              offer:
+                value:
+                  code: KOL1
+                  position: { latitude: 22.5726, longitude: 88.3639, accuracy: 8 }
+                  version: 2
+                  scan: 'SC1:OFFER:KOL1:2000000000015:SAVE8'
+              remove:
+                value:
+                  code: KOL1
+                  position: { latitude: 22.5726, longitude: 88.3639, accuracy: 8 }
+                  version: 3
+                  barcode: '2000000000015'
+                  quantity: 0
+      responses:
+        '200':
+          description: Updated server cart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cart' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /orders:
+    post:
+      operationId: startCheckout
+      tags: [Orders]
+      x-roles: [shopper]
+      summary: Recheck location, prices and stock before reserving the checkout
+      description: |
+        Use the current server cart version and total. The server computes the charge.
+        Reuse one requestId for a retry of the same checkout. A new purchase needs a new ID.
+        Creating an order reserves packs for 15 minutes and clears the cart for this mart.
+        If the payment provider is still being contacted, providerOrderId can be null.
+        Check the order again before starting a new purchase. Only a paid order has an exit token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Checkout' }
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listOrders
+      tags: [Orders]
+      x-roles: [shopper]
+      summary: Read this shopper’s latest 30 orders
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 30
+                items: { $ref: '#/components/schemas/Order' }
+        default: { $ref: '#/components/responses/Error' }
+  /orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      operationId: readOrder
+      tags: [Orders]
+      x-roles: [shopper]
+      summary: Retrieve an owned bill and check for a missed capture
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        default: { $ref: '#/components/responses/Error' }
+  /orders/{id}/simulate:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      operationId: simulatePayment
+      tags: [Orders]
+      x-roles: [shopper]
+      summary: Simulate a payment for an owned order in demo mode only
+      requestBody:
+        $ref: '#/components/requestBodies/Position'
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        default: { $ref: '#/components/responses/Error' }
+  /orders/{id}/action:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      operationId: actOnOrder
+      tags: [Orders]
+      x-roles: [shopper, admin]
+      summary: Cancel an unpaid order or act on a full return before exit
+      description: |
+        Shoppers can cancel their own pending checkout or request a return on a paid bill.
+        A return request blocks exit. An area admin can approve, decline or check a case
+        for another shopper in their area. A decline issues a new exit code.
+        Approval submits one refund. A check only reads the original refund status.
+        Late captures cannot be declined. Escalate external refunds for manual review.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action]
+                  properties:
+                    action: { type: string, enum: [cancel, check] }
+                - type: object
+                  required: [action, reason]
+                  properties:
+                    action: { type: string, enum: [request, approve, decline] }
+                    reason: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Resulting state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { $ref: '#/components/schemas/OrderStatus' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /console:
+    get:
+      operationId: readConsole
+      tags: [Staff]
+      x-roles: [admin, super_admin, catalogue, exit]
+      summary: Read a workspace restricted to the current staff assignment
+      description: |
+        Admins see their area. Super admins see all areas, marts and current staff assignments.
+        Catalogue and exit staff see their assigned mart. Only catalogue staff receive products.
+      responses:
+        '200':
+          description: Lists outside the caller’s scope are empty
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [marts, areas, products, staff]
+                properties:
+                  marts: { type: array, items: { $ref: '#/components/schemas/Mart' } }
+                  areas: { type: array, items: { type: string } }
+                  products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  staff: { type: array, items: { $ref: '#/components/schemas/StaffMember' } }
+                  database:
+                    type: object
+                    description: Live PostgreSQL catalogue counts for super admins only. No credentials or internal hosts.
+                    required: [schema, local, project, tables, rlsTables, foreignKeys, checkedAt]
+                    properties:
+                      schema: { type: string }
+                      local: { type: boolean }
+                      project: { type: string, nullable: true }
+                      tables: { type: integer }
+                      rlsTables: { type: integer }
+                      foreignKeys: { type: integer }
+                      checkedAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Error' }
+  /marts:
+    post:
+      operationId: proposeMart
+      tags: [Staff]
+      x-roles: [admin]
+      summary: Propose a pending mart in the admin’s assigned area
+      description: The server sets the area and status. The request cannot include products or status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MartInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        default: { $ref: '#/components/responses/Error' }
+  /marts/{code}:
+    parameters:
+      - in: path
+        name: code
+        required: true
+        schema: { $ref: '#/components/schemas/Code' }
+    put:
+      operationId: decideMart
+      tags: [Staff]
+      x-roles: [super_admin]
+      summary: Activate or reject a proposal, suspend a mart or reopen it
+      description: Pending marts may become active or rejected. Only active marts can be suspended. A rejected proposal is final.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended, rejected] }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        default: { $ref: '#/components/responses/Error' }
+  /staff:
+    put:
+      operationId: assignStaff
+      tags: [Staff]
+      x-roles: [super_admin]
+      summary: Set or revoke one staff assignment for a registered profile
+      description: Use role shopper to revoke staff access. This operation cannot grant or modify a super admin account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Assignment' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        default: { $ref: '#/components/responses/Error' }
+  /products/{barcode}:
+    parameters:
+      - in: path
+        name: barcode
+        required: true
+        schema: { $ref: '#/components/schemas/Barcode' }
+    put:
+      operationId: saveProduct
+      tags: [Staff]
+      x-roles: [catalogue]
+      summary: Create or update a pack in the catalogue operator’s assigned mart
+      description: |
+        The body barcode must match the path. For edits, send the revision from the latest
+        console response. Omit revision when creating a pack. Refresh after a conflict.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Product'
+                - type: object
+                  required: [stock]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        default: { $ref: '#/components/responses/Error' }
+  /refunds:
+    get:
+      operationId: listReturnCases
+      tags: [Staff]
+      x-roles: [admin]
+      summary: List up to 100 unresolved returns for the assigned area
+      description: The oldest requests appear first. An admin cannot review their own requests.
+      responses:
+        '200':
+          description: Open cases for review
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items: { $ref: '#/components/schemas/ReturnCase' }
+        default: { $ref: '#/components/responses/Error' }
+  /exit:
+    post:
+      operationId: verifyExit
+      tags: [Staff]
+      x-roles: [exit]
+      summary: Inspect or consume a paid exit code at the assigned mart
+      description: |
+        Send confirm false to inspect items. After matching the physical packs, submit
+        the same token with confirm true. The server checks eligibility again and permits
+        one confirmation. An exit checker cannot release their own order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, confirm]
+              properties:
+                token: { type: string, pattern: '^[A-Fa-f0-9]{32}$' }
+                confirm: { type: boolean }
+      responses:
+        '200':
+          description: Minimal bill for the exit checker
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Bill'
+                  - type: object
+                    properties:
+                      status: { type: string, enum: [paid, exited] }
+        default: { $ref: '#/components/responses/Error' }
+  /webhooks/razorpay:
+    post:
+      operationId: receiveRazorpayEvent
+      tags: [Payments]
+      summary: Receive a signed payment capture or refund event
+      description: |
+        Razorpay signs the original request bytes using the configured webhook secret.
+        Preserve the body without parsing or reserialising it before verification.
+        Enabled in Razorpay mode. Signed events can be delivered more than once.
+        Subscribe to payment.captured, refund.created, refund.processed and refund.failed.
+      security: [{ signature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event, payload]
+              properties:
+                event: { type: string, example: payment.captured }
+                payload: { type: object, description: Provider envelope containing payment.entity or refund.entity }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /pos/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { $ref: '#/components/schemas/Code' } }
+    get:
+      operationId: posFeed
+      tags: [Retailer]
+      summary: Pull captured sales and confirmed full returns for one branch
+      description: |
+        Save events and next atomically. Use next as the following after cursor.
+        Fetch all pages before recording stock. Cursors can have gaps.
+        The feed begins at migration 005 and excludes legacy orders and late captures.
+      security: [{ retailer: [] }]
+      parameters:
+        - { name: after, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Up to 100 events in cursor order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosFeed' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: posSync
+      tags: [Retailer]
+      summary: Replace the specified product records and subtract outstanding reservations
+      description: |
+        Send complete pack records for the active branch. The request limit is 64 KiB.
+        Use the last applied cursor and the next revision. A repeat of the last accepted
+        batch leaves stock unchanged. On HTTP 409, pull new events and recount.
+      security: [{ retailer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, through, products]
+              properties:
+                code: { $ref: '#/components/schemas/Code' }
+                revision: { type: integer, minimum: 1 }
+                through: { type: integer, minimum: 0 }
+                products:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    allOf:
+                      - { $ref: '#/components/schemas/Product' }
+                      - type: object
+                        required: [stock]
+                        properties:
+                          stock: { type: integer, minimum: 0, maximum: 10000000, description: On-hand packs before subtracting active holds }
+      responses:
+        '200':
+          description: Batch committed or safely replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, revision, replayed]
+                properties:
+                  code: { $ref: '#/components/schemas/Code' }
+                  revision: { type: integer, minimum: 1 }
+                  replayed: { type: boolean }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    retailer:
+      type: http
+      scheme: bearer
+      description: Independent random retailer key for the selected branch. A staff login cannot authorize a POS call.
+    session:
+      type: apiKey
+      in: cookie
+      name: mart_session
+      description: HttpOnly cookie issued by POST /session. Sign in on the same origin.
+    signature:
+      type: apiKey
+      in: header
+      name: X-Razorpay-Signature
+      description: HMAC-SHA256 signature over the original payload bytes.
+  parameters:
+    OrderId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  requestBodies:
+    Position:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [position]
+            properties:
+              position: { $ref: '#/components/schemas/Position' }
+  responses:
+    Error:
+      description: Request rejected or service unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+    Ok:
+      description: Acknowledged
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: { type: boolean, enum: [true] }
+    Session:
+      description: Session snapshot with a null user when signed out or awaiting verification
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user, demo]
+            properties:
+              user:
+                type: object
+                nullable: true
+                required: [id, email, role, area, code]
+                properties:
+                  id: { type: string, format: uuid }
+                  email: { $ref: '#/components/schemas/Email' }
+                  role: { $ref: '#/components/schemas/Role' }
+                  area: { type: string, nullable: true }
+                  code: { type: string, nullable: true }
+              demo: { type: boolean, description: Whether local payment simulation is enabled }
+              verificationRequired: { type: boolean }
+    Order:
+      description: Order owned by the current shopper
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Order' }
+
+  schemas:
+    PosFeed:
+      type: object
+      required: [code, revision, next, more, events]
+      properties:
+        code: { $ref: '#/components/schemas/Code' }
+        revision: { type: integer, minimum: 0 }
+        next: { type: integer, minimum: 0 }
+        more: { type: boolean }
+        events:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [cursor, kind, orderId, createdAt, total, items]
+            properties:
+              cursor: { type: integer, minimum: 1 }
+              kind: { type: string, enum: [sale, return] }
+              orderId: { type: string, format: uuid }
+              createdAt: { type: string, format: date-time }
+              total: { type: integer, minimum: 1, description: Positive amount in paise for either direction }
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [barcode, quantity, price]
+                  properties:
+                    barcode: { $ref: '#/components/schemas/Barcode' }
+                    quantity: { type: integer, minimum: 1 }
+                    price: { type: integer, minimum: 1 }
+                    offerCode: { type: string }
+    Role:
+      type: string
+      enum: [shopper, admin, super_admin, catalogue, exit]
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+      example: shopper@example.org
+    Credentials:
+      type: object
+      required: [action, email, password, role]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        password: { type: string, format: password, minLength: 8, maxLength: 128, writeOnly: true }
+      oneOf:
+        - title: Register a shopper
+          type: object
+          properties:
+            action: { type: string, enum: [register] }
+            role: { type: string, enum: [shopper] }
+        - title: Sign in to the selected portal
+          type: object
+          properties:
+            action: { type: string, enum: [login] }
+            role: { $ref: '#/components/schemas/Role' }
+    StaffMember:
+      type: object
+      required: [email, role, area, code]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        role: { type: string, enum: [admin, catalogue, exit] }
+        area: { type: string, nullable: true }
+        code: { type: string, nullable: true }
+    Assignment:
+      type: object
+      required: [email, role]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+      oneOf:
+        - title: Assign an area
+          type: object
+          required: [area]
+          properties:
+            role: { type: string, enum: [admin] }
+            area: { type: string, example: Kolkata }
+        - title: Assign an active mart
+          type: object
+          required: [code]
+          properties:
+            role: { type: string, enum: [catalogue, exit] }
+            code: { $ref: '#/components/schemas/Code' }
+        - title: Revoke staff access
+          type: object
+          properties:
+            role: { type: string, enum: [shopper] }
+    Position:
+      type: object
+      required: [latitude, longitude, accuracy]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90, example: 22.5726 }
+        longitude: { type: number, minimum: -180, maximum: 180, example: 88.3639 }
+        accuracy: { type: number, minimum: 0, example: 8 }
+    Code:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,32}$'
+      example: KOL1
+    MartInput:
+      type: object
+      required: [code, name, address, latitude, longitude, radius]
+      properties:
+        code: { $ref: '#/components/schemas/Code' }
+        name: { type: string, maxLength: 80 }
+        address: { type: string, maxLength: 200 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        radius: { type: integer, minimum: 1, maximum: 1000 }
+    Mart:
+      allOf:
+        - $ref: '#/components/schemas/MartInput'
+        - type: object
+          required: [area, status]
+          properties:
+            area: { type: string, example: Kolkata }
+            status: { type: string, enum: [pending, active, suspended, rejected] }
+            distance: { type: integer, minimum: 0, description: Rounded metres in nearby results }
+    Barcode:
+      type: string
+      pattern: '^[0-9]{4,18}$'
+      example: '2000000000022'
+    Product:
+      type: object
+      required: [barcode, name, pack, category, price, active]
+      properties:
+        barcode: { $ref: '#/components/schemas/Barcode' }
+        name: { type: string, maxLength: 80, example: Fresh Milk }
+        pack: { type: string, maxLength: 40, example: 500 ml }
+        category: { type: string, maxLength: 40, example: Dairy }
+        price: { type: integer, minimum: 1, maximum: 10000000, example: 3200 }
+        active: { type: boolean }
+        stock: { type: integer, minimum: 0, maximum: 10000000, description: Available whole packs }
+        image: { type: integer, nullable: true, minimum: 0, maximum: 8 }
+        revision: { type: string, pattern: '^[0-9]{1,10}$', description: Opaque version required when editing an existing product }
+        offer:
+          type: object
+          nullable: true
+          required: [code, price, expiresAt]
+          properties:
+            code: { type: string, pattern: '^[A-Z0-9_-]{1,32}$' }
+            price: { type: integer, minimum: 1, description: Must be below the regular unit price }
+            expiresAt: { type: string, format: date-time, description: UTC timestamp }
+    Line:
+      allOf:
+        - $ref: '#/components/schemas/Product'
+        - type: object
+          required: [quantity]
+          properties:
+            quantity: { type: integer, minimum: 1, maximum: 99 }
+            offerCode: { type: string }
+            regularPrice: { type: integer, minimum: 1 }
+    CartChange:
+      type: object
+      required: [code, position, version]
+      properties:
+        code: { $ref: '#/components/schemas/Code' }
+        position: { $ref: '#/components/schemas/Position' }
+        version: { type: integer, minimum: 0 }
+        scan: { type: string, maxLength: 96, description: Numeric barcode or SC1 item or offer QR text }
+        barcode: { $ref: '#/components/schemas/Barcode' }
+        quantity: { type: integer, minimum: 0, maximum: 99 }
+      oneOf:
+        - title: Scan one label
+          required: [scan]
+          not:
+            anyOf:
+              - required: [barcode]
+              - required: [quantity]
+        - title: Set or remove a line
+          required: [barcode, quantity]
+          not: { required: [scan] }
+    Cart:
+      type: object
+      required: [version, items, total]
+      properties:
+        version: { type: integer, minimum: 0 }
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Line' } }
+        total: { type: integer, minimum: 0 }
+    Checkout:
+      type: object
+      required: [code, position, version, total, requestId]
+      properties:
+        code: { $ref: '#/components/schemas/Code' }
+        position: { $ref: '#/components/schemas/Position' }
+        version: { type: integer, minimum: 0, maximum: 2147483647, example: 3 }
+        total: { type: integer, minimum: 1, maximum: 2147483647, example: 7200 }
+        requestId: { type: string, format: uuid, example: 'b63b4973-8465-48f0-a8a5-248cf7b2f508' }
+    OrderStatus:
+      type: string
+      enum: [pending, paid, exited, cancelled, requested, processing, review, refunded]
+    Bill:
+      type: object
+      required: [id, code, items, total, status]
+      properties:
+        id: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/Code' }
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Line' } }
+        total: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+    ReturnCase:
+      allOf:
+        - $ref: '#/components/schemas/Bill'
+        - type: object
+          required: [reason, late, external]
+          properties:
+            status: { type: string, enum: [requested, processing, review] }
+            reason: { type: string }
+            late: { type: boolean, description: Payment arrived after the reservation was released }
+            external: { type: boolean, description: Provider review required }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/Bill'
+        - type: object
+          required: [requestId, cartVersion, storeName, address, createdAt, demo]
+          properties:
+            requestId: { type: string, format: uuid }
+            cartVersion: { type: integer, minimum: 0 }
+            storeName: { type: string }
+            address: { type: string }
+            createdAt: { type: string, format: date-time }
+            expiresAt: { type: string, format: date-time, nullable: true }
+            paidAt: { type: string, format: date-time, nullable: true }
+            exitedAt: { type: string, format: date-time, nullable: true }
+            demo: { type: boolean }
+            token: { type: string, nullable: true, pattern: '^[A-F0-9]{32}$', description: One-use exit code for an eligible paid bill }
+            providerOrderId: { type: string, nullable: true }
+            keyId: { type: string, nullable: true, description: Public hosted checkout key }
+            paymentId: { type: string, nullable: true }
+            refundId: { type: string, nullable: true }
+            refundEligible: { type: boolean }
+            reason: { type: string, nullable: true }

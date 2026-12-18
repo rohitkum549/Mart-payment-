@@ -12,3 +12,4 @@
 !docs/
 docs/**
 !docs/openapi.yaml
+!docs/platform.openapi.yaml

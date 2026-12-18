@@ -1,0 +1,374 @@
+:root {
+  font:
+    16px 'DM Sans Variable',
+    sans-serif;
+  color: #132e24;
+  background: #f6f8f5;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+
+.shopper {
+  --green: #006241;
+  --dark: #004731;
+  --lime: #cefa72;
+  --muted: #586c63;
+  --line: #dce6de;
+  --soft: #edf7ee;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.shopper :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.shopper :is(h1, h2, h3) {
+  line-height: 1.16;
+  letter-spacing: -0.042em;
+  font-weight: 760;
+}
+.shopper h1 {
+  font-size: clamp(1.85rem, 3.1vw, 2.55rem);
+}
+.shopper h2 {
+  font-size: 1.42rem;
+}
+.shopper :is(p, small) {
+  color: var(--muted);
+}
+.shopper small {
+  display: block;
+  font-size: 0.855rem;
+}
+.shopper svg {
+  flex: none;
+}
+.shopper :is(button, input, select) {
+  -webkit-tap-highlight-color: transparent;
+}
+.shopper :focus-visible {
+  outline: 3px solid #449b73;
+  outline-offset: 3px;
+}
+.shopper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  font-weight: 680;
+  font-size: 0.96rem;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.shopper button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.shopper :is(.primary, .secondary) {
+  min-height: 50px;
+  padding: 0 1.1rem;
+  border-radius: 13px;
+}
+.shopper .primary {
+  background: var(--green);
+  color: #fff;
+  font-size: 1.012rem;
+}
+.shopper .primary:hover:enabled {
+  background: var(--dark);
+}
+.shopper .secondary {
+  background: white;
+  color: var(--green);
+  border: 1px solid var(--line);
+}
+.shopper .secondary:hover:enabled {
+  background: var(--soft);
+}
+.shopper .text {
+  color: var(--green);
+  min-height: 36px;
+}
+.shopper .text:hover:enabled {
+  text-decoration: underline;
+}
+.shopper .icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.shopper .icon:hover:enabled {
+  color: var(--green);
+  background: var(--soft);
+}
+.shopper :is(.row, .between, .brand) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.shopper .between {
+  justify-content: space-between;
+}
+.shopper .brand {
+  font-size: 1.72rem;
+  font-weight: 835;
+  line-height: 1;
+  letter-spacing: -0.054em;
+  gap: 8px;
+}
+.shopper label {
+  display: grid;
+  gap: 8px;
+  font-size: 0.91rem;
+  font-weight: 660;
+}
+.shopper :is(input, select, .field) {
+  background: white;
+  padding: 0 14px;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  font-size: 1rem;
+  font-weight: 460;
+  border-radius: 12px;
+  border: 1px solid #c9d6d0;
+}
+.shopper input::placeholder {
+  color: #74827c;
+  font-weight: 410;
+}
+.shopper .field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 6px;
+}
+.shopper .field > svg {
+  color: #71837b;
+}
+.shopper .field:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #00624117;
+}
+.shopper .field input {
+  border: none;
+  padding: 0;
+  min-height: 48px;
+  outline: none;
+  border-radius: 0;
+}
+.shopper :is(.info, .alert) {
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  font-weight: 550;
+}
+.shopper .info {
+  background: #e3f6dd;
+  color: #225928;
+}
+.shopper .alert {
+  background: #fff0e7;
+  color: #96300d;
+}
+.shopper.loading {
+  display: grid;
+  min-height: 90svh;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 24px;
+}
+
+.shopper.login {
+  --gap: clamp(1rem, 1.9vw, 2rem);
+  display: grid;
+  grid-template-columns: 49% 1fr;
+  min-height: 100svh;
+  padding: var(--gap);
+  background: white;
+}
+.shopper.login section {
+  display: grid;
+  place-items: center;
+  padding: 42px 8%;
+}
+.shopper.login form {
+  display: grid;
+  gap: 20px;
+  width: min(100%, 25rem);
+}
+.shopper.login form h1 + p {
+  margin-top: -10px;
+  margin-bottom: 11px;
+  letter-spacing: -0.01em;
+}
+.shopper.login label[for] {
+  margin-bottom: 8px;
+}
+.shopper.login .primary {
+  margin-top: 6px;
+  min-height: 54px;
+}
+.shopper .toggle {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+.shopper .portal {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding: 26px 0 8px;
+  color: var(--muted);
+}
+.shopper .portal:hover {
+  color: var(--green);
+}
+
+.shopper .welcome {
+  background: radial-gradient(ellipse at 60% 96%, #00815b, transparent 68%), #00583e;
+  color: white;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: clamp(1.5rem, 2.3vw, 2.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(50px, 8svh, 120px);
+  padding: clamp(32px, 3.5vw, 64px) clamp(32px, 4.2vw, 90px) 0;
+}
+.shopper .welcome .brand img {
+  filter: brightness(0) invert(1);
+}
+.shopper .promise {
+  font-size: clamp(2.55rem, 5.1vw, 6.75rem);
+  line-height: 1.01;
+  font-weight: 780;
+  letter-spacing: -0.068em;
+}
+.shopper .promise span {
+  color: var(--lime);
+}
+.shopper .welcome-art {
+  position: relative;
+  margin: auto;
+  min-height: 260px;
+  width: 100%;
+  flex: 1;
+}
+.shopper .welcome-art span {
+  position: absolute;
+  top: 14%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 106%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #a5ec8324;
+  box-shadow:
+    0 0 0 3vw #a5ec8311,
+    0 0 0 3.1vw #a5ec8324,
+    0 0 0 6vw #a5ec8309,
+    0 0 0 6.11vw #a5ec8324;
+}
+.shopper .welcome-art img,
+.shopper .welcome-art svg {
+  width: 93%;
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-6deg);
+  height: 105%;
+  object-fit: contain;
+  filter: drop-shadow(1px 16px 18px #00331d50);
+}
+.shopper .welcome-art svg {
+  color: var(--lime);
+  width: 107%;
+  height: 122%;
+  filter: none;
+}
+@media (max-width: 800px) {
+  .shopper.login {
+    display: block;
+    padding: 0;
+  }
+  .shopper.login section {
+    padding: clamp(24px, 5.5svh, 56px) 6% 22px;
+  }
+  .shopper.login form {
+    gap: 16px;
+  }
+  .shopper.login form h1 + p {
+    margin-bottom: 5px;
+    font-size: 0.94rem;
+  }
+  .shopper.login .primary {
+    min-height: 50px;
+    margin-top: 4px;
+  }
+  .shopper .welcome {
+    padding: 26px 6% 32px;
+    gap: 26px;
+    border-radius: 0 0 28px 28px;
+  }
+  .shopper .promise {
+    font-size: clamp(1.8rem, 8.4vw, 2.75rem);
+  }
+  .shopper .welcome .brand {
+    font-size: 1.28rem;
+    gap: 6px;
+  }
+  .shopper .welcome .brand img {
+    width: 30px;
+  }
+  .shopper .welcome-art {
+    position: absolute;
+    right: 1%;
+    bottom: -7%;
+    width: min(36%, 228px);
+    height: 100%;
+    min-height: 0;
+  }
+  .shopper .welcome-art img {
+    height: 85%;
+    top: 49%;
+  }
+  .shopper .welcome-art span {
+    top: 23%;
+    width: 110%;
+  }
+  .shopper .welcome-art svg {
+    top: 50%;
+    height: 100%;
+    width: 105%;
+  }
+  .shopper .portal {
+    margin-top: 0;
+    padding-top: 20px;
+  }
+}

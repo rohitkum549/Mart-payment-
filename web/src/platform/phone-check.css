@@ -1,0 +1,56 @@
+.shopper .phone-check-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  min-height: 44px;
+  font-size: 0.9rem;
+  margin-top: 6px;
+}
+.shopper .phone-check-link:hover {
+  text-decoration: underline;
+}
+.shopper .scan-hero .phone-check-link {
+  color: white;
+}
+.shopper .phone-check .between > strong {
+  font-size: 1.125rem;
+  color: var(--green);
+  background: #e1f1e4;
+  padding: 6px 13px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.shopper .phone-check .panel {
+  display: grid;
+  gap: 14px;
+  padding: clamp(16px, 5vw, 26px);
+}
+.shopper .phone-check :is(.panel, label) {
+  min-width: 0;
+}
+.shopper .phone-check-sides {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+}
+.shopper .phone-check-sides button {
+  width: 100%;
+  padding-inline: 8px;
+}
+.shopper .phone-check small[role='status'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-weight: 650;
+}
+.shopper .phone-check-sides small {
+  margin-top: 6px;
+}
+.shopper .phone-check .met {
+  color: var(--green);
+}
+.shopper .phone-check .retry {
+  color: #9d4900;
+}
